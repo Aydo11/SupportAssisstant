@@ -709,7 +709,7 @@ const PANELS = {
       ${[...r.assistantEdits].reverse().map((e) => `<div class="line"><div><b>${esc(e.what)}</b> <span class="muted">· applied by ${esc(e.by)} · ${esc(nice(e.at.slice(0, 10)))}</span></div><div class="muted">Before: ${esc(e.before || "(empty)")}</div><div>After: ${esc(e.after)}</div>${e.reason ? `<div class="muted">Reason: ${esc(e.reason)}</div>` : ""}</div>`).join("")}</details>` : ""}`,
   requests: (r) => requestsTab(r, user()),
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
-    <div class="row">${n.aiAssisted ? `<span class="pill soft">${say("AI-assisted")}, signed by the worker</span>` : ""}${n.recordedOffline ? `<span class="pill soft">Recorded offline</span>` : ""}${n.created && writtenDay(n) !== n.date ? `<span class="pill AMBER">Written ${esc(nice(writtenDay(n)))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
+    <div class="row">${n.aiAssisted ? `<span class="pill soft">${say("AI-assisted")}, signed by the worker</span>` : ""}${n.noAi ? `<span class="pill AMBER">Written without the AI: a manager should read it</span>` : ""}${n.recordedOffline ? `<span class="pill soft">Recorded offline</span>` : ""}${n.created && writtenDay(n) !== n.date ? `<span class="pill AMBER">Written ${esc(nice(writtenDay(n)))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet. Notes show here once a session is signed.")),
   wording: (r) => (r.agentView ? empty("Note wording is checked by staff who can read the notes.") : wordingCard(residentWording(r, everyone()), { title: `Note wording: ${first(r)}`, rid: r.id })),
   materials: (r) => materialsPanel(r, "materials"), "mat-drafts": (r) => materialsPanel(r, "mat-drafts"), "mat-done": (r) => materialsPanel(r, "mat-done"),
@@ -753,7 +753,7 @@ const riskRows = (list, r) => list.map((k) => { const [tone, word] = RISK_WORD[l
   return `<div class="rpo-risk pp-risk"><div><b>${esc(k.name)}</b>${k.status === "reduced" ? ` <span class="pill soft">Reduced</span>` : ""}<div class="muted">${k.score}/10${k.original ? ` (form: ${esc(k.original)})` : ""} · ${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : none ? `<b class="bad">No risk management plan</b>` : "No plan"}</div>${k.triggers ? `<div class="muted">Triggers: ${esc(k.triggers)}</div>` : ""}${k.helps ? `<div class="muted">What helps: ${esc(k.helps)}</div>` : ""}</div>
   <span class="pill ${tone}">${word}${none ? " · no plan yet" : k.plan ? (planOverdue(k, isoToday()) ? " · plan over a year old" : " · plan in place") : ""}</span>${none && canAdd() && !r.archived ? `<a class="btn sm" href="#/residents/${esc(r.id)}/actions">Write a plan</a>` : "<span></span>"}</div>`; }).join("");
 // Things they now do alone: word for word from signed notes, each with its date and a link to its note. Never made up.
-const aloneCard = (r) => { const f = first(r), steps = stepEvents(r).filter((e) => e.how === "alone").map((e) => ({ text: e.text, date: e.date, noteId: e.noteId })); // the same signed steps Progress counts
+const aloneCard = (r) => { const f = first(r), steps = stepEvents(r).filter((e) => e.how === "alone" && !e.tap).map((e) => ({ text: e.text, date: e.date, noteId: e.noteId })); // the same signed steps Progress counts
   const list = [...doneAlone(r), ...steps].filter((x, i, a) => a.findIndex((y) => y.noteId === x.noteId && y.text === x.text) === i).sort((a, b) => b.date.localeCompare(a.date));
   return `<div class="card rpo-alone"><h2>Things ${esc(f)} now does alone</h2>${list.length ? `<ul class="rpo-list">${list.slice(0, 5).map((x) => `<li>${esc(x.text)} <a class="muted" href="#/visit/${esc(r.id)}/${esc(x.noteId)}">${esc(nice(x.date))}</a></li>`).join("")}</ul>${list.length > 5 ? `<a href="#/residents/${esc(r.id)}/sessions">See all notes</a>` : ""}` : `<div class="muted">Nothing yet. It fills in from signed notes: next steps ${esc(f)} did on their own, and What ${esc(f)} did themselves.</div>`}</div>`; };
 function overviewPanel(r) {
@@ -2276,7 +2276,7 @@ async function session(id, step = "") {
     drawLeft();
   });
   // Elaborate into full note: every answer here plus the facts on file, aiming for 350-400 words (headings, dates and times not counted), checked like any note. Short of facts? Questions, never padding.
-  const fullNote = async () => {
+  const fullNote = async (plain = false) => {
     if (offline) { // the note is written by AI on the server: the answers wait here, and nothing is lost
       $("#full").hidden = false;
       $("#full").innerHTML = `<div class="label">Saved on this phone</div><div>${esc(NEEDS_SIGNAL)}</div><div class="muted">When you have signal, open this session again and press Write my note. Then check and sign as normal. If you recorded it today, it still counts as written on the day.</div>`;
@@ -2285,9 +2285,9 @@ async function session(id, step = "") {
     const answered = [...app.querySelectorAll("[data-gap]")].map((x) => ({ q: x.dataset.gap, a: x.value.trim() })).filter((g) => g.a);
     saved.gapAnswers = [...(saved.gapAnswers ?? []).filter((g) => !answered.some((x) => x.q === g.q)), ...answered];
     saved.store();
-    const body = gather(), out = $("#full"), { minWordsDetails: min, aimWordsDetails: aim, maxWordsDetails: max } = SESSION_RULES;
+    const body = { ...gather(), plain: plain === true }, out = $("#full"), { minWordsDetails: min, aimWordsDetails: aim, maxWordsDetails: max } = SESSION_RULES;
     sessionStorage.setItem("draftWorker", body.worker);
-    prog(2, "Writing your note, then checking it. About a minute…");
+    prog(2, plain === true ? "Putting your answers into a note…" : "Writing your note, then checking it. About a minute…");
     setStage("sign"); window.scrollTo(0, 0);
     out.hidden = false; $("#no-note").hidden = true; aiWorking(out, ["Gathering your answers…", "Reading the file: risks, goals and last session…", "Writing the full note…", "Keeping quotes word for word…", ...(r.checkMode === "facts" ? [] : ["Aiming for 350 to 400 words…"]), "Checking it against the audit rules…"]); $("#go").disabled = true;
     out.scrollIntoView({ block: "start" });
@@ -2303,7 +2303,8 @@ async function session(id, step = "") {
       $("#wr-prog").hidden = true;
       landed(out);
       await signPart(id);
-    } catch (e) { $("#wr-prog").hidden = true; out.innerHTML = troubleHtml(e, { typeIt: false }); wireTrouble(out, { retry: fullNote }); } // everything typed stays in the draft
+    } catch (e) { $("#wr-prog").hidden = true; out.innerHTML = troubleHtml(e, { typeIt: false }); wireTrouble(out, { retry: () => fullNote() });
+      if (e.ai) { out.querySelector(".ai-trouble .row")?.insertAdjacentHTML("beforeend", `<button type="button" class="btn ghost sm" data-plain>Write it without the AI</button>`); out.querySelector("[data-plain]")?.addEventListener("click", () => fullNote(true)); } } // everything typed stays in the draft
     $("#go").disabled = false;
     drawLeft();
   };

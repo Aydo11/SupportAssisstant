@@ -164,7 +164,8 @@ export function openItems(r) {
 }
 
 // "Things they now do alone", from signed notes only (r.notes: drafts are never here), word for word, newest first:
-// next steps that were theirs alone (who: the resident) and later marked done, and each note's "What they did themselves".
+// next steps that were theirs alone (who: the resident) and later marked done. What they did inside a visit stays on that note:
+// a plan made or a game played with the worker there is not something they now do alone.
 export function doneAlone(r) {
   const low = (x) => String(x ?? "").trim().toLowerCase(), notes = [...(r.notes ?? [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const them = [low(r.name), low(String(r.name ?? "").split(" ")[0])].filter(Boolean), out = [];
@@ -173,7 +174,6 @@ export function doneAlone(r) {
       const step = f.status === "done" && notes.find((m) => m.date === f.from && m.nextSteps?.some((x) => x.text === f.text))?.nextSteps.find((x) => x.text === f.text);
       if (step && them.includes(low(step.who))) out.push({ text: String(f.text).trim(), date: n.date, noteId: n.id, kind: "step" });
     }
-    if (String(n.residentDid ?? "").trim()) out.push({ text: String(n.residentDid).trim(), date: n.date, noteId: n.id, kind: "did" });
   }
   return out.reverse();
 }
@@ -220,7 +220,7 @@ export const fewWords = (t) => String(t ?? "").trim().split(/\s+/).filter((x) =>
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 // Short labelled facts ("Who was there: Robin and Jo Bloggs.") are the same every visit, so they never count as copied.
 // So are the opening lines of those two parts: they name the risk and goal, who met whom, when and where (many visits are at the same time and place).
-const labelledFact = (x) => /^(need and goal|about the visit):\s|^the session started at \d/i.test(x.trim()) || /^(\w+ )?(who was there|where|location|interpreter|contact|length|date|time|room|their room or home|presented as|time was spent as follows|safeguarding check)\b[^:]{0,20}:\s/i.test(x.trim()) && x.split(/\s+/).length < 12;
+const labelledFact = (x) => /^(need and goal|about the visit|we talked about):\s|^the session started at \d/i.test(x.trim()) || /^(\w+ )?(who was there|where|location|interpreter|contact|length|date|time|room|their room or home|presented as|time was spent as follows|safeguarding check)\b[^:]{0,20}:\s/i.test(x.trim()) && x.split(/\s+/).length < 12;
 const sentencesOf = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).filter((x) => !labelledFact(x) && !x.includes("[NOT GIVEN]")).map((x) => [x, norm(x)]).filter(([, n]) => n.split(" ").length >= 4);
 export function repeatedSentence(text, notes, counts = () => true) {
   const seen = new Set(notes.flatMap((n) => sentencesOf(n.text).map(([, x]) => x)));

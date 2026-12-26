@@ -243,6 +243,7 @@ export const notSavedYet = (text) => String(text ?? "")
 export function plainAiError(e) {
   const m = String(e?.message ?? ""), st = e?.status;
   if (/credit balance/i.test(m)) return "The AI is not available right now: the AI account needs more credit. Your work is saved. Tell your admin, or carry on without the AI.";
+  if (/abort|timed? ?out/i.test(m)) return "The AI is taking too long. Your work is saved. Try again, or carry on without the AI.";
   if (st === 401 || st === 403) return "The AI is not set up correctly. Your work is saved. Tell your admin.";
   if (st === 429 || st === 529 || st >= 500) return "The AI is busy right now. Your work is saved. Please try again in a minute.";
   return "The AI could not answer. Your work is saved. Please try again.";
@@ -250,6 +251,8 @@ export function plainAiError(e) {
 
 // An AI failure: status 503 and ai, so the screen shows the kind "busy" message with Try again and Type it yourself.
 export const aiErr = (message) => Object.assign(new Error(message), { status: 503, extra: { ai: true } });
+// The longest a worker waits for one answer, retries included, in seconds. After it the screen offers another way on.
+const WAIT = { WRITE: 90, AUDIT: 90, EDIT: 90, FILEAUDIT: 300, PLAN: 300, RISKDRAFT: 300, READDOCS: 300 };
 export async function ask(mode, context, files = []) {
   if (MOCK && process.env.MOCK_AI_DOWN && existsSync(process.env.MOCK_AI_DOWN)) throw aiErr(plainAiError({ status: 503 })); // tests only: the pretend AI is down while this file exists
   if (MOCK) return mocks[mode](context, files);
@@ -266,7 +269,8 @@ export async function ask(mode, context, files = []) {
   };
   // The long file audit streams: the SDK refuses a request that may take over 10 minutes without it.
   let res;
-  try { res = loose ? await client.beta.messages.stream(params).finalMessage() : await client.beta.messages.parse(params); }
+  const opts = { signal: AbortSignal.timeout(+process.env.AI_WAIT_MS || (WAIT[mode] ?? 45) * 1000) }; // AI_WAIT_MS: tests only
+  try { res = loose ? await client.beta.messages.stream(params, opts).finalMessage() : await client.beta.messages.parse(params, opts); }
   catch (e) { console.error(e); throw aiErr(plainAiError(e)); }
   logUsage(mode, res.model ?? model, res.usage);
   if (res.stop_reason === "refusal") throw aiErr("The AI would not do this one. Your words are saved: type it yourself, or check with your manager.");
@@ -289,6 +293,10 @@ export function costSummary(log = [], now = new Date()) {
   const models = [...new Set(week.map((x) => x.model))].map((m) => ({ model: m, calls: week.filter((x) => x.model === m).length, pence: sum(week.filter((x) => x.model === m)) })).sort((a, b) => b.pence - a.pence);
   return { today: sum(log.filter((x) => x.at.startsWith(day))), week: sum(week), calls: week.length, notes, perNote: notes ? Math.round((sum(week) / notes) * 10) / 10 : null, models, logged: log.length };
 }
+
+// The AI is down and the worker chose "Write it without the AI": the same note parts, filled by code from what was typed and tapped.
+// Nothing is added, reworded or suggested.
+export const plainNote = (input) => ({ ...mocks.WRITE(input), nextStep: "", suggestedSteps: [] });
 
 // The full note (rmsDetails) has a word cap. Over it: one more try that cuts, keeping every fact; never padded.
 export async function writeNote(input, max, askFn = ask) {
@@ -520,10 +528,10 @@ const mocks = {
   })),
   WRITE: (ctx) => ({
     sections: [
-      ...(visitLines(ctx) ? [{ heading: "About the visit", text: `[Mock] ${visitLines(ctx).about} How they seemed: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
+      ...(visitLines(ctx) ? [{ heading: "About the visit", text: `${visitLines(ctx).about} How they seemed: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
       { heading: "Goal / risk", text: ctx.match(/RISKS WORKED ON \(risk assessment\): ([^\n]*)/)?.[1] + "; " + ctx.match(/GOALS WORKED ON: ([^\n]*)/)?.[1], source: "plan" },
-      { heading: "What we did", text: "[Mock] " + (ctx.match(/^FOCUS CHOSEN: (.*)$/m)?.[1].replace(/^(.*?)\. (.*)\.$/, "Focus: $1. $2. ") ?? "") + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
-      { heading: "What came out of it", text: "[Mock] " + (ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "") + ".", source: "worker" },
+      { heading: "What we did", text: (ctx.match(/^FOCUS CHOSEN: (.*)$/m)?.[1].replace(/^(.*?)\. (.*)\.$/, "Focus: $1. $2. ") ?? "") + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
+      { heading: "What came out of it", text: (ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "") + ".", source: "worker" },
       { heading: "What changed", text: ctx.match(/^RESIDENT'S OWN WORDS: none: (.*?) \(say so/m)?.[1] ? `${ctx.match(/^RESIDENT'S OWN WORDS: none: (.*?) \(say so/m)[1]}.` : `${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident"} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`, source: "resident" },
       { heading: "Proof", text: /PROOF SAVED: none/.test(ctx) ? "Talk only: no proof yet." : ctx.match(/PROOF SAVED: ([^\n]*)/)[1] + " (saved to Proofs).", source: "worker" },
     ],
