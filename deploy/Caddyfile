@@ -9,6 +9,8 @@ pathway.example.org {
 		# No other website may show Pathway inside its own page (Pathway's own PDF viewer still can), and files are never guessed to be another type.
 		X-Frame-Options SAMEORIGIN
 		X-Content-Type-Options nosniff
+		# Links to other sites never carry a Pathway address.
+		Referrer-Policy same-origin
 		# Keep it out of search engines.
 		X-Robots-Tag noindex
 	}

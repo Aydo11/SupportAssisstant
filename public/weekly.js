@@ -3,6 +3,7 @@
 import { esc, post, checkThis, spinner } from "/aiui.js";
 import { user, ROLES } from "/shell.js";
 import { downloadPdf } from "/pdfwrite.js";
+import { cell } from "/exportlog.js";
 
 const day = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const shift = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
@@ -15,7 +16,6 @@ function change(f) {
 }
 const scopeWords = (d, u) => (d.worker ? `${d.worker}'s tenants` : { worker: "Your tenants", manager: "Your team", admin: "Whole organisation", auditor: "Whole organisation", rsl: "All tenants, figures only (no names)", agent: "Tenants in your properties, figures only" }[u.role] ?? "");
 const initials = (n) => `<span class="avatar" aria-hidden="true">${esc(String(n ?? "").split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase())}</span>`;
-const csvCell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 export async function weeklyPage(app, { api, query = "" }) {
   const u = user(), q = new URLSearchParams(query);
@@ -73,7 +73,7 @@ export async function weeklyPage(app, { api, query = "" }) {
   $("#wk-csv").onclick = () => {
     const rows = [["Figure", "This week", "Last week", ...(d.figuresOnly ? [] : ["Tenant", "Detail"])],
       ...d.figures.flatMap((f) => (d.figuresOnly || !f.tenants.length ? [[f.label, show(f), show(f, f.before, f.beforeOf)]] : f.tenants.map((t) => [f.label, show(f), show(f, f.before, f.beforeOf), t.name, t.text])))];
-    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([rows.map((r) => r.map(csvCell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" })), download: `${name}.csv` });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" })), download: `${name}.csv` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };

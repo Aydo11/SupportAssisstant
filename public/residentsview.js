@@ -3,6 +3,7 @@
 // and a summary at the top when the list is one property or one worker.
 import { ask } from "/ask.js";
 import { downloadHtmlPdf } from "/pdfwrite.js";
+import { cell } from "/exportlog.js";
 import { raiseDialog } from "/requestsview.js";
 import { canOpenPage, tint, emptyState } from "/shell.js";
 import { sideHtml, sideWire, folderHead, roomsPanel, emptyRooms, pickFolder, FOLDER_EDITORS } from "/folderview.js";
@@ -406,7 +407,7 @@ const ACTIONS = {
     ctx.reload();
   },
   async csv(ctx) {
-    const rows = await ctx.chosen(), cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const rows = await ctx.chosen();
     const text = [COLS.map(([h]) => h), ...rows.map((x) => COLS.map(([, , , v]) => v(x)))].map((l) => l.map(cell).join(",")).join("\r\n");
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["﻿" + text], { type: "text/csv" })), download: `Residents ${ctx.name}.csv` });
     document.body.append(a); a.click(); a.remove();

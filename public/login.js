@@ -242,8 +242,9 @@ function usedBackupPage(app, res, done) {
 
 // Setting up: a QR code and the key as text, then a code from the app to prove it works, then the backup codes, shown once.
 // ticket: straight after the password, when the organisation needs it. Without one, the person is signed in (Settings).
-export async function twoStepSetup(app, { ticket, done }) {
-  const st = await send("/api/twostep/start", ticket ? { ticket } : {});
+// code: from the old phone, or a backup code, when it is already on.
+export async function twoStepSetup(app, { ticket, code, done }) {
+  const st = await send("/api/twostep/start", ticket ? { ticket } : { code });
   page(app, "Set up two-step sign-in", ticket ? "Your organisation asks for two-step sign-in. It keeps records safe if someone learns your password. It takes about 2 minutes." : "After your password, Pathway will ask for a code from your phone.",
     `<ol class="ts-steps">
       <li>Get a free authenticator app on your phone, such as <b>Microsoft Authenticator</b> or <b>Google Authenticator</b>.</li>

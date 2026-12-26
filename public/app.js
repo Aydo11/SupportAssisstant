@@ -2353,6 +2353,7 @@ async function signPart(id) {
   if (!d || !r.session) return void (host.innerHTML = "");
   delete host.dataset.stale;
   if (d.auditStale) { host.innerHTML = `<div class="card muted" role="status">Your accepted fixes are in. Checking the whole note once…</div>`; try { await api("/api/edit/recheck", { id }); } catch (e) { host.innerHTML = `<div class="card"><div class="alert" role="alert"><b>Your fixes are saved, but not checked yet.</b> ${esc(aiTrouble(e))}</div><button type="button" class="btn" id="recheck">Check again</button></div>`; host.querySelector("#recheck").onclick = () => signPart(id); return; } return signPart(id); }
+  const seen = JSON.stringify([d.note, d.suggested ?? []]); // the note as shown here: the server refuses the signature if it has changed since
   const old = focusMoved(d, r.prep);
   if (old) return void (host.innerHTML = `<div class="card warn" role="status"><b>This note is about the old focus.</b><div>${esc(old)}</div></div>`);
   const dm = { ...d, checkMode: r.checkMode }, mustN = gatherProblems(dm, r.flags ?? [], first(r)).filter((x) => x.must).length; // the same list and rule the server holds
@@ -2464,7 +2465,7 @@ async function signPart(id) {
   drawSign();
   btn.onclick = async () => {
     try {
-      const { crmSummary, rms, planUpdate, noteId } = await api("/api/approve", { id, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig(), ...(host.querySelector("#nv-date")?.value && { book: { date: host.querySelector("#nv-date").value, time: host.querySelector("#nv-time").value } }), readBack: rb.ok ? { ok: true } : rb.change ? { change: rb.change, fixed: !!rb.fixed } : null });
+      const { crmSummary, rms, planUpdate, noteId } = await api("/api/approve", { id, seen, signedBy: sessionStorage.getItem("draftWorker") || user().name, tenantSig: tenantSig(), ...(host.querySelector("#nv-date")?.value && { book: { date: host.querySelector("#nv-date").value, time: host.querySelector("#nv-time").value } }), readBack: rb.ok ? { ok: true } : rb.change ? { change: rb.change, fixed: !!rb.fixed } : null });
       sessionStorage.removeItem(rbKey);
       dropDraft(id);
       app.dataset.view = ""; app.oninput = app.onchange = null; app.pageOff?.abort(); app.signState = app.pageState = null;
@@ -2493,7 +2494,7 @@ async function signPart(id) {
       copy.onclick = async () => {
         try { await navigator.clipboard.writeText(box.value); copy.textContent = "Copied"; toast("Copied"); } catch { box.select(); copy.textContent = "Selected: press Ctrl+C"; }
       };
-    } catch (e) { fail(e); }
+    } catch (e) { fail(e); if (e.status === 409) signPart(id); } // changed on another screen: show the newest note to read
   };
 }
 
@@ -2835,7 +2836,11 @@ async function settingsPage() {
   app.querySelector("#ts-card").innerHTML = `<h2>Two-step sign-in</h2><div class="muted">After your password, Pathway asks for a code from an app on your phone. Your account stays safe even if someone learns your password.</div>
     <div>${ts.on ? `<span class="pill GREEN">On</span> ${plural(ts.backupsLeft, "backup code")} left.` : `<span class="pill soft">Off</span>`}${ts.needed ? " Your organisation needs it for your role." : ""}</div>
     <div class="row wrap">${ts.on ? `<button type="button" class="btn ghost" id="ts-new">Set up on a new phone</button>${ts.needed ? "" : `<button type="button" class="btn ghost" id="ts-off">Turn off</button>`}` : `<button type="button" class="btn" id="ts-on">Turn on two-step sign-in</button>`}</div>`;
-  for (const id of ["#ts-on", "#ts-new"]) app.querySelector(id)?.addEventListener("click", () => twoStepSetup(app, { done: () => location.reload() }).catch(fail));
+  app.querySelector("#ts-on")?.addEventListener("click", () => twoStepSetup(app, { done: () => location.reload() }).catch(fail));
+  app.querySelector("#ts-new")?.addEventListener("click", () => {
+    const dlg = dialog(`<h2>Set up on a new phone</h2><p>First, show it's you.</p><label>Code from your old phone, or a backup code<input name="code" required autocomplete="one-time-code" autocapitalize="none"></label>`, "Next");
+    dlg.ok = (f) => twoStepSetup(app, { code: f.get("code"), done: () => location.reload() });
+  });
   app.querySelector("#ts-off")?.addEventListener("click", () => {
     const dlg = dialog(`<h2>Turn off two-step sign-in?</h2><p>Then only your password keeps your account safe.</p><label>Code from your app, or a backup code<input name="code" required inputmode="numeric" autocomplete="one-time-code" autocapitalize="none"></label>`, "Turn off");
     dlg.ok = async (f) => { await api("/api/twostep/off", { code: f.get("code") }); location.reload(); };

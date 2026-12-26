@@ -139,7 +139,16 @@ test("server: signing the note clears the draft", async () => {
   assert.equal(rc.status, 200, rc.text);
   assert.equal(rc.json.auditStale, false);
   assert.ok(rc.json.audit);
-  const a = await call("jo.bloggs", "/api/approve", { id: "robin", signedBy: "x", tenantSig: { reason: "Did not want to sign today" } });
+  // Two changes, the second refused: the first is in the note, so the old score can't be used to sign it.
+  const long = rc.json.note.sections.find((y) => y.text.split(" ").length > 6).text.split(" ").slice(0, 5).join(" "), at = rc.json.note.sections.find((y) => y.text.startsWith(long)).heading;
+  const twice = await call("jo.bloggs", "/api/edit/apply", { id: "robin", instruction: "test", accepted: [{ section: at, before: long, after: long }, { section: at, before: "words that are not there", after: "x" }], rejected: 0 });
+  assert.equal(twice.status, 400, twice.text);
+  assert.match((await call("jo.bloggs", "/api/approve", { id: "robin", signedBy: "x" })).json.error, /not been checked again/);
+  // The page signs the note it is showing. Changed on another screen since: read it again first.
+  const now = (await call("jo.bloggs", "/api/edit/recheck", { id: "robin" })).json, seen = JSON.stringify([now.note, now.suggested]);
+  const old = await call("jo.bloggs", "/api/approve", { id: "robin", signedBy: "x", seen: seen.replace(long, "Something else"), tenantSig: { reason: "Did not want to sign today" } });
+  assert.equal(old.status, 409, old.text); assert.match(old.json.error, /changed after you opened it/);
+  const a = await call("jo.bloggs", "/api/approve", { id: "robin", signedBy: "x", seen, tenantSig: { reason: "Did not want to sign today" } });
   assert.equal(a.status, 200, a.text);
   assert.equal(await loadDraft("jo.bloggs", "robin"), null);
   assert.ok(!(await call("jo.bloggs", "/api/residents")).text.includes(SECRET)); // the signed note is what they wrote up, not the draft
@@ -197,6 +206,8 @@ test("server: answering a worry never changes the resident's words, and 'not a c
     const d = (await call("jo.bloggs", "/api/draft/answer", { id: "robin", key: "safeguarding", worry, text: "This was about the dentist. Nobody is hurting Robin." })).json, all = JSON.stringify(d.note);
     assert.equal(d.input.safeguarding, sg); assert.match(all, /No worries, I will sort it/); assert.match(all, /no concerns about rent/);
     assert.equal(/no safeguarding concerns/i.test(all), worry === "none", worry);
+    // Writing the note again (a missing detail added) keeps the reason they gave.
+    if (worry === "none") { const x = await call("jo.bloggs", "/api/draft/extra", { id: "robin", text: "We also read the rent letter." }); assert.equal(x.status, 200, x.text); assert.match(JSON.stringify(x.json.note.sections), /This was about the dentist/); assert.match(x.json.note.rmsDetails, /This was about the dentist/); }
   }
   const did = (await call("jo.bloggs", "/api/draft/answer", { id: "robin", key: "did", text: "We also filled in the housing payment form." })).json;
   for (const k of ["rmsDetails", "crmSummary"]) assert.match(did.note[k], /housing payment form/, k);

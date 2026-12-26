@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { connect } from "node:net";
 import { totp, base32, unbase32, seal, unseal, useCode, confirmSetup, startSetup, clearTwoStep, policyOf, required, STEP_MS } from "./twostep.js";
 import { qrMatrix, formatBits, versionBits } from "./qr.js";
 import { MAX_FAILS, LOCK_MS } from "./auth.js";
@@ -250,4 +251,31 @@ test("real install: off by default; the policy forces set-up once an admin turns
   assert.equal(re.status, 200, re.text);
   assert.notEqual(st2.key, st.key);
   assert.ok(re.json.backups.length === 10 && !re.json.backups.includes(on.json.backups[1]), "new backup codes; the old ones stop working");
+});
+
+test("a password alone never moves two-step to another phone, and changing a password signs out everywhere else", async () => {
+  const s = await boot(["--demo"]), jo = { username: "jo.bloggs", password: demoPw(s, "jo.bloggs") };
+  const ck = (await call(s, "/api/login", jo)).cookie, st = (await call(s, "/api/twostep/start", {}, ck)).json;
+  assert.equal((await call(s, "/api/twostep/confirm", { code: codeAt(st.key) }, ck)).status, 200);
+  // Someone who only knows the password.
+  const { ticket } = (await call(s, "/api/login", jo)).json;
+  assert.equal((await call(s, "/api/twostep/start", { ticket })).status, 400);
+  assert.equal((await call(s, "/api/twostep/confirm", { ticket, code: "123456" })).status, 400);
+  // Someone at a laptop left signed in.
+  assert.equal((await call(s, "/api/twostep/start", {}, ck)).status, 401);
+  // Jo, with a code from the old phone.
+  const st2 = await call(s, "/api/twostep/start", { code: codeAt(st.key, Date.now() + STEP_MS) }, ck);
+  assert.equal(st2.status, 200, st2.text);
+  assert.notEqual(st2.json.key, st.key);
+  const sam = { username: "sam.patel", password: demoPw(s, "sam.patel") }, here = (await call(s, "/api/login", sam)).cookie, there = (await call(s, "/api/login", sam)).cookie;
+  assert.equal((await call(s, "/api/password", { current: sam.password, next: "a new long password" }, here)).status, 200);
+  assert.deepEqual([(await call(s, "/api/me", null, here)).status, (await call(s, "/api/me", null, there)).status], [200, 401]);
+});
+
+test("a broken web address is refused and the server stays up; records are never kept by the browser", async () => {
+  const s = await boot(["--demo"]), port = +new URL(s.url).port;
+  const said = await new Promise((ok, no) => { let t = ""; const c = connect(port, "localhost", () => c.write("GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")); c.on("data", (d) => (t += d)); c.on("close", () => ok(t)); c.on("error", no); });
+  assert.match(said, /^HTTP\/1\.1 400/);
+  const res = await fetch(`${s.url}/api/me`);
+  assert.deepEqual([res.status, res.headers.get("cache-control")], [401, "no-store"]);
 });

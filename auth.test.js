@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hashPassword, verifyPassword, login, newSession, sessionFor, sessionCookie, gate, setAccount, changePassword, whoOf, accountOp, statusOf, SESSION_MS, LOCK_MS } from "./auth.js";
+import { hashPassword, verifyPassword, login, newSession, sessionFor, sessionCookie, gate, setAccount, changePassword, whoOf, accountOp, statusOf, endSessions, addressCheck, addressFail, callerOf, MAX_FROM, SESSION_MS, LOCK_MS } from "./auth.js";
 
 const staff = [{ name: "Ann Admin", role: "admin", manager: "" }, { name: "Jo Bloggs", role: "worker", manager: "Ann Admin" }];
 const setup = () => { const accounts = []; setAccount(accounts, staff, { name: "Jo Bloggs", username: "Jo.Bloggs", password: "temporary-123" }); return accounts; };
@@ -23,6 +23,31 @@ test("five wrong passwords in a row lock the account for 15 minutes", () => {
   assert.throws(() => login(accounts, "jo.bloggs", "temporary-123", t + LOCK_MS - 1), (e) => e.status === 423); // even the right password
   assert.equal(login(accounts, "jo.bloggs", "temporary-123", t + LOCK_MS).username, "jo.bloggs");
   assert.throws(() => login(accounts, "nobody", "x", t), /do not match/);
+});
+
+test("a username that doesn't exist counts and locks just like a real one", () => {
+  const accounts = setup(), t = Date.parse("2026-12-10T09:00:00Z");
+  const says = (u) => Array.from({ length: 6 }, () => { try { login(accounts, u, "nope", t); } catch (e) { return `${e.status} ${e.message}`; } });
+  assert.deepEqual(says("no.such.person"), says("jo.bloggs"));
+});
+
+test("too many wrong sign-ins from one address: that address waits, others carry on", () => {
+  const t = Date.now();
+  for (let i = 0; i < MAX_FROM; i++) { addressCheck("203.0.113.5", t); addressFail("203.0.113.5", t); }
+  assert.throws(() => addressCheck("203.0.113.5", t), (e) => e.status === 429);
+  addressCheck("203.0.113.6", t);
+  addressCheck("203.0.113.5", t + LOCK_MS);
+  // Behind Caddy the last address in the header is the real one; a header from anywhere else is ignored.
+  const req = (remoteAddress, xff) => ({ socket: { remoteAddress }, headers: { "x-forwarded-for": xff } });
+  assert.equal(callerOf(req("127.0.0.1", "1.1.1.1, 203.0.113.5")), "203.0.113.5");
+  assert.equal(callerOf(req("203.0.113.9", "1.1.1.1")), "203.0.113.9");
+  assert.equal(callerOf(req("::1")), "::1");
+});
+
+test("ending someone's sessions can keep the one they are using", () => {
+  const s = new Map(), a = newSession(s, "jo.bloggs"), b = newSession(s, "jo.bloggs"), c = newSession(s, "ann.admin");
+  endSessions(s, "jo.bloggs", a);
+  assert.deepEqual([s.has(a), s.has(b), s.has(c)], [true, false, true]);
 });
 
 test("a right password clears the wrong-password count", () => {
@@ -85,6 +110,7 @@ test("locked by an admin: no sign-in until unlocked; turned off (left): nobody, 
   accountOp(jo, { op: "lock" });
   assert.equal(statusOf(jo, staff[1]), "locked");
   assert.throws(() => login(accounts, "jo.bloggs", "temporary-123"), (e) => e.status === 423 && /locked by an admin/.test(e.message));
+  assert.throws(() => login(accounts, "jo.bloggs", "a guess"), (e) => e.status === 401); // a stranger isn't told it is a real account
   accountOp(jo, { op: "unlock" });
   assert.equal(login(accounts, "jo.bloggs", "temporary-123").name, "Jo Bloggs");
   const left = [staff[0], { ...staff[1], disabled: { by: "Ann Admin", at: "2026-12-11" } }];

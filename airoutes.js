@@ -218,6 +218,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
         const ok = sec && (stepEdit(c, sec.text) ? { ok: false, reason: STEP_EDIT } : checkChange({ sectionText: sec.text, before: c.before, after: c.after }, sources));
         if (!ok?.ok) bad(ok?.reason ?? "That section is not in the note.");
         setSection(d, c.section, c.before ? sec.text.replace(c.before, c.after) : `${sec.text} ${c.after}`);
+        d.auditStale = true; // straight away: if a later change or the check fails, the old score can't be used to sign
         // The same words in the CRM summary and RMS text change too, so the copies never keep the old wording.
         if (c.before) for (const k of ["crmSummary", "rmsDetails"]) if (typeof d.note?.[k] === "string") d.note[k] = d.note[k].split(c.before).join(c.after);
       }

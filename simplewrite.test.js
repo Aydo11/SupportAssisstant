@@ -216,7 +216,8 @@ test("server: signing is blocked while a must-fix item is open, and works once i
   await call("alex.reid", "/api/settings", { checkMode: "facts" });
   assert.equal((await call("jo.bloggs", "/api/start", { id: "kit" })).status, 200);
   assert.equal((await call("jo.bloggs", "/api/concern", { id: "kit", text: "Bruise on his arm, seemed scared of his mate" })).status, 200);
-  const w = await call("jo.bloggs", "/api/write", { ...scenario("kit"), safeguarding: "concern", safeguardingNote: "Bruise on his arm, seemed scared of his mate" });
+  const later = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10); // never within 3 days, whatever day the tests run
+  const w = await call("jo.bloggs", "/api/write", { ...scenario("kit"), nextSteps: scenario("kit").nextSteps.map((x) => ({ ...x, due: later })), safeguarding: "concern", safeguardingNote: "Bruise on his arm, seemed scared of his mate" });
   assert.equal(w.status, 200, w.text);
   assert.notEqual(w.json.audit.rag, "RED", w.text); // not RED: before, this note could be signed with the safeguarding item still open
   const sign = { id: "kit", signedBy: "Jo Bloggs", tenantSig: { reason: "Did not want to sign today" }, readBack: { ok: true } };

@@ -1,6 +1,7 @@
 // Record requests: a council or RSL asks for some tenants' records by a date. Shared by the server and the app. Pure.
 // A request and every change to it are new entries (append-only); nothing is edited or removed. The state comes from the events.
 import { isForm } from "./filemeta.js";
+import { cell } from "./exportlog.js";
 
 export const REQUESTERS = ["Birmingham City Council HB", "Concept", "Dawson", "Reliance", "Windrush", "Other"];
 export const WANTS = { notes: "Support notes", risk: "Risk assessment", plan: "Support plan", licence: "Licence", proofs: "Proofs", full: "Full file" };
@@ -137,7 +138,6 @@ export function addedAfter({ notes = [], proofs = [], assessments = [] }, reques
 }
 
 // CSV for the Requests page: one row per tenant on each request.
-const cell = (v) => (/[",\n]/.test(String(v ?? "")) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? ""));
 export function requestsCsv(list, nameOf = (id) => id) {
   const rows = [["Request", "Asked by", "Reference", "Request date", "Due", "What they want", "Tenant", "Status", "Ready", "Assigned to", "Submitted on", "How sent", "Submitted by", "Withdrawn reason"]];
   for (const q of list) for (const t of q.tenants) {

@@ -58,7 +58,7 @@ import { sheetFacts, pickActivity, personalise } from "./public/personal.js";
 import { runOnce, nextRunning } from "./nextjob.js";
 import { openItems, typedWords, keepTold, noteWordCount, goalsOf, wordsLine, translationLine, unquote } from "./public/timeline.js";
 import { dueOf } from "./public/rmssteps.js";
-import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword, passwordProblem, usernameProblem, MAX_FAILS, LOCK_MS } from "./auth.js";
+import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword, passwordProblem, usernameProblem, callerOf, addressCheck, addressFail, MAX_FAILS, LOCK_MS } from "./auth.js";
 import { secretKey, policyOf, required, POLICIES, startSetup, confirmSetup, useCode, clearTwoStep } from "./twostep.js";
 import { checkElaborate, elabInput, shortAsks, stripAdded, worryLines } from "./public/aicore.js";
 import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, rmsOnly, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, nextVisitDate, bookedVisit, gapQuestions, minsSince, signReminders, checkModeOf, notSaid, notSaidLine } from "./public/timeline.js";
@@ -69,6 +69,7 @@ import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf
 import { raiseRequest, requestEvent, requestsFor, requestList, tenantState, batchEvent, batchState, batchFigures, fileGaps, BATCH_WORD, WANTS } from "./public/requests.js";
 import { linesOf, matchLines } from "./councillist.js";
 import { zipStream } from "./packzip.js";
+import { cell } from "./public/exportlog.js";
 import { wholeFile, wholeCsv, wholePdfBlocks, coveredTo } from "./public/wholefile.js";
 import { makePdf, canPrint } from "./public/pdfwrite.js";
 import { vendorFile, VENDOR_SHELL } from "./vendor.js";
@@ -692,13 +693,24 @@ const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
 const dailyTick = () => { remindTick(); addRuns(tick((store.dayAudits ??= []), () => people(), new Date(), CLOSE)); };
 
 // Signing in once the password (and any two-step code) is right: the session cookie, and what the page needs next.
-function signIn(a, res) {
+// lostPhone: they used a backup code, so for a few minutes they can set up a new phone without giving another one.
+function signIn(a, res, lostPhone = false) {
   if (!whoOf(a, store._staff)) throw Object.assign(new Error("This sign-in has been turned off. Ask an admin if you think this is wrong."), { status: 403 });
   const first = !a.lastLogin; // never signed in before: the app shows a short tour
   a.lastLogin = new Date().toISOString();
   writeStore();
-  res.setHeader("set-cookie", sessionCookie(newSession(sessions, a.username), undefined, res.secure));
+  const token = newSession(sessions, a.username);
+  if (lostPhone) sessions.get(token).newPhone = Date.now() + TICKET_MS;
+  res.setHeader("set-cookie", sessionCookie(token, undefined, res.secure));
   return { ok: true, mustChange: a.mustChange, first };
+}
+// Signing in with a password, a code or the setup code: wrong ones count against the caller's address.
+// Not on the online demo (made-up people only): its visitors all come through one shared address.
+function fromAddress(res, check) {
+  if (DEMO) return check();
+  const ip = callerOf(res.req);
+  addressCheck(ip);
+  try { return check(); } catch (e) { if (e.status === 401 || e.status === 423) addressFail(ip); throw e; }
 }
 // The account a sign-in ticket is for (two-step, between the password and the code).
 function ticketAccount(b) {
@@ -758,7 +770,7 @@ const routes = {
   // Sign-in. The cookie holds only a random token; who someone is and their role are looked up on the server.
   "POST /api/login": (_, b, __, ___, res) => {
     let a;
-    try { a = login(store._accounts, b.username, b.password); } finally { writeStore(); } // the wrong-password count is kept. Only the account changes, so the worked-out pages are kept
+    try { a = fromAddress(res, () => login(store._accounts, b.username, b.password)); } finally { writeStore(); } // the wrong-password count is kept. Only the account changes, so the worked-out pages are kept
     if (!whoOf(a, store._staff)) throw Object.assign(new Error(store._staff.find((s) => s.name === a.name)?.disabled ? "This sign-in has been turned off. Ask an admin if you think this is wrong." : "This account is not on the staff list. Ask an admin."), { status: 403 });
     if (needsTwoStep(a)) { // the code (or setting it up) comes next; no session yet
       const ticket = randomBytes(32).toString("base64url"), now = Date.now();
@@ -773,15 +785,22 @@ const routes = {
   "POST /api/login/code": (_, b, __, ___, res) => {
     const a = ticketAccount(b);
     if (!a.totp) bad("Set up two-step sign-in first.");
-    const how = twoStepCode(a, () => useCode(a, b.code, TWO_KEY));
+    const how = fromAddress(res, () => twoStepCode(a, () => useCode(a, b.code, TWO_KEY)));
     tickets.delete(String(b.ticket));
     if (how === "backup") twoStepLog(a, "twostep-backup", { left: a.backups.length });
-    return { ...signIn(a, res), backupsLeft: a.backups?.length ?? 0, usedBackup: how === "backup" };
+    return { ...signIn(a, res, how === "backup"), backupsLeft: a.backups?.length ?? 0, usedBackup: how === "backup" };
   },
   // Setting up two-step: from Settings (signed in), or straight after the password when it is needed (with the ticket).
-  "POST /api/twostep/start": (_, b, __, me) => startSetup(b.ticket ? ticketAccount(b) : mine(me), TWO_KEY),
+  // Already on: a password alone (the ticket) can never move it to another phone, and a left-open laptop needs a code first.
+  "POST /api/twostep/start": (_, b, __, me) => {
+    const a = b.ticket ? ticketAccount(b) : mine(me);
+    if (a.totp && b.ticket) bad("Two-step sign-in is already on. Type the code from your app, or a backup code.");
+    if (a.totp && !(sessions.get(me.token)?.newPhone > Date.now())) twoStepCode(a, () => useCode(a, b.code, TWO_KEY));
+    return startSetup(a, TWO_KEY);
+  },
   "POST /api/twostep/confirm": (_, b, __, me, res) => {
     const a = b.ticket ? ticketAccount(b) : mine(me), again = !!a.totp;
+    if (again && b.ticket) bad("Two-step sign-in is already on. Type the code from your app, or a backup code.");
     const backups = twoStepCode(a, () => confirmSetup(a, b.code, TWO_KEY));
     twoStepLog(a, "twostep-on", again ? { again } : {});
     if (!b.ticket) { save(); return { ok: true, backups }; }
@@ -801,7 +820,7 @@ const routes = {
   },
   // First setup: the first admin, made with the setup code from the server's console. Closed (404) once done.
   "GET /api/setup": () => ({ open: !!setupCode }),
-  "POST /api/setup": (_, b) => {
+  "POST /api/setup": (_, b, __, ___, res) => fromAddress(res, () => {
     const no = (message, status = 400) => { throw Object.assign(new Error(message), { status }); }, now = Date.now(), plain = (x) => String(x ?? "").toLowerCase().replace(/[\s-]/g, "");
     if (!setupCode) no("Pathway is already set up. Sign in instead.", 404);
     if (setupTries.lockedUntil > now) no("Setup is locked after 5 wrong codes. Try again in 15 minutes.", 423);
@@ -826,11 +845,11 @@ const routes = {
     setWorkers(); save();
     console.log(`Pathway is set up for ${org}. ${name} is the first admin. The setup code no longer works.`);
     return { ok: true };
-  },
+  }),
   "POST /api/logout": (_, __, ___, me, res) => { sessions.delete(me.token); res.setHeader("set-cookie", sessionCookie("", 0, res.secure)); return { ok: true }; },
   "GET /api/me": (_, __, ___, me) => ({ name: me.name, role: me.role, username: me.account.username, mustChange: me.account.mustChange, demo: DEMO,
     twoStep: { on: !!me.account.totp, needed: required(me.role, twoStepPolicy()), backupsLeft: me.account.backups?.length ?? 0 } }),
-  "POST /api/password": (_, b, __, me) => { changePassword(me.account, b.current, b.next); save(); return { ok: true }; },
+  "POST /api/password": (_, b, __, me) => { changePassword(me.account, b.current, b.next); endSessions(sessions, me.account.username, me.token); endSessions(tickets, me.account.username); save(); return { ok: true }; }, // signed out everywhere else
   // Admins only: set up or change someone's sign-in. create and reset make a one-time temporary password, returned once
   // for the admin to give in person and never stored or logged; they must choose their own at next sign-in.
   // Every change ends that person's open sessions and is logged with who and when.
@@ -845,7 +864,7 @@ const routes = {
     }
     else if (op === "create") { const temp = tempPassword(); a = setAccount(store._accounts, store._staff, { ...b, password: temp }); out = { temp }; }
     else out = accountOp(a, b, store._accounts);
-    if (a) endSessions(sessions, out.from ?? a.username);
+    if (a) for (const open of [sessions, tickets]) endSessions(open, out.from ?? a.username);
     if (op !== "disable" && op !== "enable") store._staffLog.push({ kind: "account", op, name, ...(a && { username: a.username }), ...(out.from && { from: out.from }), by: me.name, at });
     save();
     return { ...out, status: statusOf(a, store._staff.find((s) => s.name === name)) };
@@ -1986,7 +2005,19 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     draft.rmsOnly = rmsOnly(note.rmsDetails, note.sections, [note.nextStep, ...(b.nextSteps || []).map((x) => `${x.text} ${x.who}`), ...(b.answers || []).map((a) => a.q)].join(" ")); // lines only in the full note: shown to check, so both copies say the same
     draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: typedWords(b), sources: `${input}\n${todayIso()}`,
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
+    // What the worker already answered about a worry in this visit stays when the note is written again (added by code, never the AI).
+    if (s.draft?.worryAnswers?.length) {
+      draft.worryAnswers = s.draft.worryAnswers;
+      const told = b.safeguarding === "concern" ? [] : draft.worryAnswers.filter((t) => !note.sections.some((x) => x.text.includes(t))); // a concern's answers are in its own note already
+      if (told.length) {
+        const sec = note.sections.find((x) => /^safeguarding/i.test(x.heading));
+        if (sec) sec.text = [sec.text, ...told].join(" "); else note.sections.push({ heading: "Safeguarding", text: told.join(" "), source: "worker" });
+        for (const k of ["crmSummary", "rmsDetails"]) note[k] = /^Safeguarding: .*$/m.test(note[k]) ? note[k].replace(/^Safeguarding: .*$/m, (l) => [l, ...told].join(" ")) : `${note[k]}\n\nSafeguarding: ${told.join(" ")}`;
+      }
+    }
     await Promise.all([auditDraft(r, draft), judge(r, draft)]);
+    // Signed or closed on another screen while the AI was writing: this draft must never land in the next visit.
+    if (s.session !== sess) bad("This visit was signed or closed while the note was being written. Nothing was changed.");
     s.draft = draft;
     save();
     return s.draft;
@@ -2049,6 +2080,8 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
   "POST /api/approve": (r, b, _, me) => {
     const s = state(r.id), nextVisit = b.book?.date && ROUTE_ROLES["POST /api/book"].includes(me.role) ? cleanBooking(b.book) : null; // checked before anything is saved
     if (!s.draft) throw Object.assign(new Error("No draft to approve."), { status: 400 });
+    // The page sends the note it is showing. Changed since (another tab or person): they must read it before their name goes on it.
+    if (b.seen && b.seen !== JSON.stringify([s.draft.note, s.draft.suggested ?? []])) throw Object.assign(new Error("This note was changed after you opened it. Read it again, then sign."), { status: 409, extra: { changed: true } });
     if (s.draft.auditStale) throw Object.assign(new Error("The note was changed and has not been checked again yet. Reload this page to check it, then sign."), { status: 400 });
     if (s.draft.audit.rag === "RED") throw Object.assign(new Error("A RED note cannot be approved. Fix the listed items first."), { status: 400 });
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
@@ -2539,6 +2572,7 @@ routes["POST /api/draft/answer"] = async (r, b) => {
   if (sec) sec.text = next(sec.text); else d.note.sections.push({ heading, text, source: "worker" });
   const line = new RegExp(`(${heading}(?: together)?: )([^\\n]*)`);
   for (const k of ["crmSummary", "rmsDetails"]) d.note[k] = b.key === "did" && !line.test(d.note[k]) ? `${d.note[k] ?? ""}\n\nWhat we did together: ${text}`.trim() : String(d.note[k] ?? "").replace(line, (_, h, old) => h + next(old));
+  d.auditStale = true; // until the check below has run: if it fails, the old score can't be used to sign
   refreshPattern(r, d);
   await auditDraft(r, d);
   save();
@@ -2918,8 +2952,7 @@ async function sendPack(res, me, id) {
     logOpen((store._accessLog ??= []), me, r, `In the records pack for ${q.id}`);
   }
   const head = ["No.", "Tenant", "Reference", "Managing agent", "Room", "Status", "Marked ready", "Included", "Missing from the file"];
-  const csvCell = (v) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
-  await zip.add("000 Cover sheet.csv", Buffer.from([head, ...cover].map((row) => row.map(csvCell).join(",")).join("\r\n"), "utf8"));
+  await zip.add("000 Cover sheet.csv", Buffer.from([head, ...cover].map((row) => row.map(cell).join(",")).join("\r\n"), "utf8"));
   await zip.add("000 Cover sheet.pdf", makePdf([{ h1: `${q.name} (${q.id}): records pack` }, { p: `Asked by ${q.fromName ? `${q.from} (${q.fromName})` : q.from} on ${q.requestDate}${q.ref ? `, their reference ${q.ref}` : ""}. Due ${q.due}.` },
     { p: `What they asked for: ${q.wants.map((k) => WANTS[k]).join(", ")}.` }, { p: `Made by ${me.name} on ${when}. ${list.length} tenant${list.length === 1 ? "" : "s"}, one folder each.` },
     { table: [["No.", "Tenant", "Reference", "Status", "Missing from the file"], ...cover.map((c) => [c[0], c[1], c[2], c[5], c[8]])], widths: [30, 120, 90, 60, 195] }], "Prototype: fictional residents only"));
@@ -2932,7 +2965,9 @@ async function sendPack(res, me, id) {
 dailyTick();
 flush(); // what the start set up (staff, demo sign-ins, properties) is saved now
 createServer((req, res) => used.run(new Set(), async () => {
-  const url = new URL(req.url, "http://x");
+  let url;
+  try { url = new URL(req.url, "http://x"); } catch { res.writeHead(400, { "content-type": "text/plain" }); return res.end("Bad address"); } // e.g. "//": outside the try below it would stop the whole server
+  if (url.pathname.startsWith("/api/")) res.setHeader("cache-control", "no-store"); // people's records are never kept by the browser (photos set their own)
   const send = (code, body, type = "application/json") => { res.writeHead(code, { "content-type": type }); res.end(type === "application/json" ? JSON.stringify(body) : body); };
   try {
     // Caddy (deploy/Caddyfile) says the browser used HTTPS; a client faking it only makes its own cookie stricter.

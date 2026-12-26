@@ -6,6 +6,7 @@ import { dateField, wirePickers } from "/datepick.js";
 import { addDays, localIso } from "/timeline.js";
 import { readFile } from "/files.js";
 import { explain } from "/words.js";
+import { cell } from "/exportlog.js";
 
 const many = (n, one, more) => `${n.toLocaleString()} ${n === 1 ? one : more}`;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -348,7 +349,6 @@ function pdfButton(root, make) {
 }
 
 // CSV: the RSL total, every agent, then every flag. Figures only, like the page.
-const cell = (v) => (/[",\n]/.test(String(v ?? "")) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? ""));
 export function csv(d) {
   const head = ["Managing agent", "Tenants", "Properties", "Audited in time %", "Average score /20", "RAG", "GREEN", "AMBER", "RED", "Not audited", "Notes on the day %", "Sessions with proof %", "Open RED tasks", "Overdue tasks", "Trend vs last month"];
   const row = (name, x, props) => [name, x.tenants, props, x.coverage, x.avg, x.avgRag, x.rag.GREEN, x.rag.AMBER, x.rag.RED, x.rag.none, x.onDayPct, x.proofPct, x.redTasks, x.overdueTasks, x.trend];

@@ -16,11 +16,32 @@ export function verifyPassword(pw, stored) {
 export const passwordProblem = (pw) => (String(pw ?? "").length < 10 ? "Use at least 10 characters for the password." : "");
 
 const WRONG = "That username and password do not match.";
+// Usernames that don't exist count and lock like real ones, so a stranger can't learn which are real. In memory only.
+const ghosts = new Map(), NO_HASH = hashPassword(randomBytes(32).toString("hex"));
+const ghost = (username) => {
+  if (ghosts.size >= 5000) ghosts.clear(); // shortcut: forgets every made-up name's count at 5,000, so this can't fill the memory
+  if (!ghosts.has(username)) ghosts.set(username, { username, hash: NO_HASH });
+  return ghosts.get(username);
+};
+// Wrong sign-ins from one address: 20 in 15 minutes, then that address waits. Stops one stranger locking everyone's account or guessing across them.
+export const MAX_FROM = 20;
+const from = new Map();
+export function addressCheck(ip, now = Date.now()) {
+  const f = from.get(ip);
+  if (f && f.until <= now) from.delete(ip);
+  else if (f?.n >= MAX_FROM) fail(`Too many wrong sign-ins from this internet connection. Try again after ${ukTime(f.until)}.`, 429);
+}
+export function addressFail(ip, now = Date.now()) {
+  if (from.size >= 5000) for (const [k, f] of from) if (f.until <= now) from.delete(k);
+  const f = from.get(ip) ?? { n: 0, until: now + LOCK_MS };
+  f.n++;
+  from.set(ip, f);
+}
+// Who is really calling: behind Caddy (deploy/) every request comes from this machine, and Caddy adds the caller's address last.
+export const callerOf = (req) => { const ip = req.socket.remoteAddress ?? ""; return /^(::1|(::ffff:)?127\.)/.test(ip) ? String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1).trim() || ip : ip; };
 // Five wrong passwords in a row lock the account for 15 minutes. A right password clears the count.
 export function login(accounts, username, password, now = Date.now()) {
-  const a = accounts.find((x) => x.username === String(username ?? "").trim().toLowerCase());
-  if (!a) { hashPassword(password); fail(WRONG, 401); } // same work as a real check, so timing does not reveal which usernames exist
-  if (a.locked) { hashPassword(password); fail("This account is locked by an admin. Ask an admin to unlock it.", 423); }
+  const typed = String(username ?? "").trim().toLowerCase().slice(0, 80), a = accounts.find((x) => x.username === typed) ?? ghost(typed);
   const locked = () => fail(`This account is locked after ${MAX_FAILS} wrong passwords. Try again after ${ukTime(a.lockedUntil)}, or ask an admin to reset it.`, 423);
   if (a.lockedUntil > now) locked();
   if (!verifyPassword(password, a.hash)) {
@@ -29,6 +50,7 @@ export function login(accounts, username, password, now = Date.now()) {
     const left = MAX_FAILS - a.fails;
     fail(left <= 2 ? `${WRONG} After ${left} more wrong ${left === 1 ? "try" : "tries"}, the account locks for 15 minutes.` : WRONG, 401);
   }
+  if (a.locked) fail("This account is locked by an admin. Ask an admin to unlock it.", 423); // only told after the right password
   if (!a.totp) a.fails = 0; // with two-step on, only a right code clears the count (twostep.js), so a known password can't reset code guesses
   a.lockedUntil = 0;
   return a;
@@ -43,7 +65,7 @@ export function sessionFor(sessions, cookieHeader, now = Date.now()) {
   if (s.exp <= now) { sessions.delete(token); return null; }
   return { token, ...s };
 }
-export const endSessions = (sessions, username) => { for (const [t, s] of sessions) if (s.username === username) sessions.delete(t); };
+export const endSessions = (sessions, username, keep = "") => { for (const [t, s] of sessions) if (s.username === username && t !== keep) sessions.delete(t); };
 // shortcut: no Secure flag, so it works on http://localhost; add "; Secure" when served over HTTPS.
 // secure: the page came over HTTPS (through Caddy on the server), so the browser must never send the cookie over plain http. Local dev stays http.
 export const sessionCookie = (token, ms = SESSION_MS, secure = false) => `sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(ms / 1000)}${secure ? "; Secure" : ""}`;
