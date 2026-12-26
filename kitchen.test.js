@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { ITEMS } from "./public/flows/meal-week.js";
 import { RECIPES, WAYS, PRICE, ALLERGENS, IN_FOOD, STORAGE, recipe, basePicks, choices, used, missing, total, fit, allergens, storage, stepsOf, fill } from "./public/myplace/recipes.js";
 import { newKitchen, act, result, spent, toBuy, nothingFits, planFor, checkedLine, realTotal } from "./public/myplace/kitchen.js";
+import { beatsFor, worldAt, take, nameOf, SHELVES } from "./public/myplace/kitchen-hands.js";
 
 const ALL = ITEMS.map(([id]) => id), FOODS = [...new Set(RECIPES.flatMap((r) => r.ingredients.flatMap((l) => choices(l).map(([c]) => c)).filter(Boolean)))];
 const HAVES = [[], ["rice", "toms", "onion"], ["rice", "toms", "onion", "pasta"], ["bread"], ["beans", "eggs", "soy"], ["spuds"], ["toms", "veg", "carrots"], FOODS, ALL, ["not-a-food"]];
@@ -117,4 +118,50 @@ test("real prices are the person's own: added up apart from the game, bad ones l
   s.prices = { rice: "1.20", toms: "£0.45", onion: "lots" }; assert.equal(realTotal(s), 165); act(s, "got", "rice"); assert.equal(realTotal(s), 45);
   const o = result(s), shop = o.takeaway[1].lines; assert.ok(!shop.some((l) => /^Bag of rice/.test(l))); assert.ok(shop.some((l) => /tomatoes.*: £0\.45$/.test(l))); assert.ok(shop.some((l) => /typed in: £0\.45/.test(l))); assert.equal(o.spent, 220);
   ["toms", "kidney", "onion"].forEach((id) => act(s, "got", id)); assert.match(result(s).takeaway[1].lines[0], /Nothing to buy/);
+});
+
+// ---------- Played by hand ----------
+const line = (t, why) => { assert.ok(t && !/undefined|null|NaN|[{}!]/.test(t), `${why}: ${t}`); assert.ok(t.split(/\s+/).length <= 12, `12 words or fewer: ${t}`); };
+const cooking = (r, picks, at = 0) => Object.assign(newKitchen({ pot: 7000 }), { rid: r.id, picks, stage: "cook", at });
+
+test("by hand: every step of every version of a meal can be done, in a few taps, with one short line each", () => {
+  for (const r of RECIPES) for (const picks of ways(r)) {
+    const s = cooking(r, picks), n = stepsOf(r, picks).length;
+    for (let at = 0; at < n; at++) {
+      const beats = beatsFor(s, at); assert.ok(beats.length, r.id);
+      beats.forEach((b, k) => {
+        const why = `${r.id} ${at}.${k}`; line(b.say, why); [...Object.values(b.no), ...Object.values(b.off)].forEach((t) => line(fill(t, picks), why));
+        if (b.do === "carry") { assert.ok(b.tray.includes(b.item) || b.item === "tub" || (b.set === "open" && b.item === `tin:${worldAt(s, at, k).tin}`), why); assert.ok(b.to, why); line(nameOf(b.item), why); line(nameOf(b.to), why); }
+        else if (b.do !== "wait") assert.ok(b.on && b.n >= 1 && b.n <= 6, why);
+        assert.ok(!Object.keys(b.no).some((x) => x === (b.item ?? b.on)), `${why}: the right thing is never called wrong`);
+        if (b.src) assert.ok(r.sources.includes(b.src), `${why}: ${b.src}`);
+        assert.ok(Object.values(worldAt(s, at, k)).every((v) => v !== undefined && !Number.isNaN(v)), why);
+      });
+    }
+    // Going back is looking earlier: the kitchen at any point depends only on where you are.
+    assert.deepEqual(worldAt(s, 0, 0), beatsFor(s, 0)[0].start ?? {});
+  }
+});
+
+test("by hand: each step that has a food fact shows it, and what is said about storing matches the recipe card", () => {
+  for (const r of RECIPES) for (const picks of ways(r)) {
+    const s = cooking(r, picks);
+    stepsOf(r, picks).forEach((st, at) => { if (st.source) assert.ok(beatsFor(s, at).some((b) => b.src === st.source), `${r.id} ${at}`); });
+    const said = stepsOf(r, picks).flatMap((_, at) => beatsFor(s, at)).map((b) => b.say).join(" ");
+    if (r.id === "bean-rice") { assert.equal(/within 1 hour\./.test(said) && /within 24 hours/.test(said), picks.rice === "rice"); if (picks.rice !== "rice") assert.match(said, /within 1 to 2 hours.*within 2 days/s); }
+  }
+});
+
+test("by hand: taking food off the shelf follows the same rules as the list, and the shop can always be finished", () => {
+  assert.deepEqual([...SHELVES].sort(), [...ALL].sort());
+  each(({ have, out, pot }) => {
+    for (const r of RECIPES) {
+      const s = newKitchen({ have, out, pot }); if (!planFor(s, r)) continue;
+      act(s, "meal", r.id);
+      for (const id of SHELVES) { const was = structuredClone(s), [t, went] = take(s, id); line(t, id); honest(s, id); assert.ok(!s.basket.includes(out) || have.includes(out)); if (!went && !have.includes(id)) assert.deepEqual([s.picks, s.basket], [was.picks, was.basket], `${id} changed nothing`); }
+      // Whatever was picked up, putting it down and taking the plan's foods gets to the till.
+      [...s.basket].forEach((id) => act(s, "remove", id)); act(s, "fit"); toBuy(s).filter((id) => !s.basket.includes(id)).forEach((id) => take(s, id));
+      assert.ok(toBuy(s).every((id) => s.basket.includes(id)), JSON.stringify({ r: r.id, out, pot, picks: s.picks })); honest(s, r.id); assert.ok(act(s, "cook")); assert.equal(s.stage, "cook");
+    }
+  });
 });
