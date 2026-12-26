@@ -48,7 +48,7 @@ import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, exampl
 import { usedRecords, editPrep } from "./public/prepedit.js";
 import { setHousing, cleanHousing, homeLine } from "./public/housing.js";
 import { SEED as SUPPORT_SEED, editLinks } from "./public/supportlinks.js";
-import { SEED_CARDS, NO_GUIDANCE, CARD_MAX, DEMO_ON_CALL, demoGuidance, cleanCard, cleanGuidance, stateOf } from "./public/sessionlib.js";
+import { careProblem, SEED_CARDS, NO_GUIDANCE, CARD_MAX, DEMO_ON_CALL, demoGuidance, cleanCard, cleanGuidance, stateOf } from "./public/sessionlib.js";
 import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, checkGuide, fallbackGuide, personFacts, clip, AREAS as SERVICE_AREAS, SESSION_TYPES, sessionType as visitType, TOPICS } from "./public/guide.js";
 import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, namedWorker, findStaff, canHold, whyNone, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
@@ -1379,7 +1379,7 @@ const routes = {
     const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
   "GET /api/ai-costs": () => ({ ...costSummary(store._aiCosts), demoAi: MOCK }),
-  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, liveTranscript: store._settings.liveTranscript === true, tenantSignIn: tenantOn(), housing: housing(), signWithinMins: SESSION_RULES.signWithinMins, checkMode: checkMode(), twoStep: twoStepPolicy(), twoStepChoices: POLICIES }),
+  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, liveTranscript: store._settings.liveTranscript === true, tenantSignIn: tenantOn(), housing: housing(), careSetting: "housing", signWithinMins: SESSION_RULES.signWithinMins, checkMode: checkMode(), twoStep: twoStepPolicy(), twoStepChoices: POLICIES }),
   "POST /api/settings": (_, b, __, me) => {
     const contactDays = Number(b.contactDays ?? store._settings.contactDays), caseloadTarget = Number(b.caseloadTarget ?? store._settings.caseloadTarget ?? CASELOAD_TARGET);
     if (!Number.isInteger(contactDays) || contactDays < 1 || contactDays > 60) bad("Expected contact: give a whole number of days from 1 to 60.");
@@ -1400,6 +1400,7 @@ const routes = {
     const liveTranscript = b.liveTranscript === undefined ? store._settings.liveTranscript === true : b.liveTranscript === true;
     // tenantSignIn: tenants can sign in to My Week. OFF in a real install unless an admin turns it on. [DPIA] not for real tenants until signed off.
     const tenantSignIn = b.tenantSignIn === undefined ? tenantOn() : b.tenantSignIn === true;
+    if (b.careSetting !== undefined && careProblem(b.careSetting)) bad(careProblem(b.careSetting));
     const home = b.housing === undefined ? housing() : cleanHousing(b.housing);
     // outOfHours: what a manager does when a lone-working alert is escalated (lonework.js). Written by the admin, never made up.
     const outOfHours = b.outOfHours === undefined ? store._settings.outOfHours ?? "" : String(b.outOfHours).trim().slice(0, 1500);

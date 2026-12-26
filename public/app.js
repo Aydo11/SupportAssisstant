@@ -83,6 +83,7 @@ import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js
 import { supportLinksCard } from "/supportview.js";
 import { setHousing, COVERS } from "/housing.js";
 import { prepTools, wirePrepTools } from "/prepedit.js";
+import { CARE_SETTINGS } from "/sessionlib.js";
 import { sessionHelpCards } from "/sessionlibview.js";
 import { SESSION_TYPES } from "/guide.js";
 import { hardVisit, offerHtml } from "/debrief.js"; // an offer of help after a hard visit
@@ -2906,6 +2907,8 @@ async function settingsPage() {
   <form class="card" id="live-set"><h2>Live transcript in sessions</h2><div class="muted">Off unless you turn it on. When on, a worker can turn the conversation into text during a session, only after the tenant and the worker each tick that they agree. Pathway's own voice tool does the listening on the worker's phone or laptop, so the sound stays on that device. A worker who picks Browser voice in their Settings uses the browser's speech service instead, and audio may then go online. Only what the worker keeps goes in the note.</div>
     <div class="alert">Data protection: do not use this for real tenants until the DPIA for live transcription is signed off. Practice and demo records only.</div>
     <label class="tick"><input type="checkbox" id="c-live"${set.liveTranscript ? " checked" : ""}> Allow live transcripts</label><div class="row"><button class="btn">Save</button></div></form>
+  <div class="card" id="care-set"><h2>Care setting</h2><div class="muted">Pathway is built and checked for supported housing. The others stay locked until their own rules are built and approved locally.</div>
+    <ul class="care-list">${CARE_SETTINGS.map((c) => `<li><b>${esc(c.name)}</b> <span class="pill ${c.open ? "GREEN" : "soft"}">${c.open ? "In use" : "Locked"}</span>${c.needs ? `<details><summary>What it needs first</summary><ul>${c.needs.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}</li>`).join("")}</ul></div>
   <form class="card" id="home-set"><h2>What tenants pay for their home</h2><div class="muted">Used in budget sheets, money games, My Week and the AI. Anything ticked is never shown as a separate bill.</div>
     <label for="c-home">What you call it</label><input id="c-home" maxlength="40" value="${esc(set.housing.label)}">
     <div class="label">It covers</div>${COVERS.map((k) => `<label class="tick"><input type="checkbox" name="c-cover" value="${k}"${set.housing.includes.includes(k) ? " checked" : ""}> ${k[0].toUpperCase()}${k.slice(1)}</label>`).join("")}<div class="row"><button class="btn">Save</button></div></form>

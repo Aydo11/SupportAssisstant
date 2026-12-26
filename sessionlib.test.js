@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SEED_CARDS, CARD_FIELDS, CARD_TOPICS, ADAPT_MAX, CONTACT_MAX, NO_GUIDANCE, DEMO_ON_CALL, demoGuidance, cleanCard, cleanGuidance, stateOf, stillNeeded, cardNote, guidanceHtml } from "./public/sessionlib.js";
+import { careProblem, SEED_CARDS, CARD_FIELDS, CARD_TOPICS, ADAPT_MAX, CONTACT_MAX, NO_GUIDANCE, DEMO_ON_CALL, demoGuidance, cleanCard, cleanGuidance, stateOf, stillNeeded, cardNote, guidanceHtml } from "./public/sessionlib.js";
 
 const today = "2026-12-26", card = SEED_CARDS[1], opts = { by: "Sam Patel", at: "2026-12-26T10:00:00Z", today };
 const full = { ...demoGuidance("2027-06-01"), outOfHours: { name: "On-call", phone: DEMO_ON_CALL } };
@@ -167,4 +167,10 @@ test("server: a real install starts with no guidance, no numbers and nothing app
   const d = (await call("admin", "/api/session-help")).json;
   assert.deepEqual([d.guidance.state, d.guidance.text, d.guidance.link, d.guidance.owner, d.guidance.contacts, d.guidance.outOfHours], ["missing", "", "", "", [], { name: "", phone: "" }]);
   assert.ok(d.cards.length === 7 && d.cards.every((c) => c.state === "missing"));
+});
+
+test("care setting: only supported housing runs; the others are refused and say why", () => {
+  assert.equal(careProblem("housing"), "");
+  for (const id of ["adult", "children"]) assert.match(careProblem(id), /is locked\. It needs its own rules, built and approved locally/);
+  assert.match(careProblem("anything"), /Pick a care setting/);
 });

@@ -82,7 +82,7 @@ body{margin:0;background:var(--mw-bg);color:var(--mw-ink);font:400 1.125rem/1.5 
 .mp-brand{min-height:48px;padding:0 8px;margin-left:-8px;background:none;border:0;border-radius:14px;color:inherit;font:750 1.25rem Manrope,system-ui,sans-serif;letter-spacing:-.02em;cursor:pointer}
 .mp-support{position:sticky;top:0;z-index:5;background:var(--mw-panel)}
 @media(max-height:30em),(max-width:19.5em){.mp .mp-left,.mp-support{position:static}}
-.mp-support a{display:block;padding-block:12px;color:var(--mw-ink);font-size:1rem;line-height:1.44;text-decoration:none}
+.mp-support a{display:block;min-height:44px;padding-block:12px;color:var(--mw-ink);font-size:1rem;line-height:1.44;text-decoration:none}
 .mp-support b{font-weight:650;text-decoration:underline;text-underline-offset:4px}
 .mp-support a:focus-visible{outline-offset:-4px;border-radius:8px}
 .mp-body{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;padding-bottom:calc(48px + env(safe-area-inset-bottom));outline:0}

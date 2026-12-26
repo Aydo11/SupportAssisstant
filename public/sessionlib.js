@@ -12,6 +12,14 @@ export const longDate = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDat
 // [key, label, most characters]. adapt is one idea per line.
 export const CARD_FIELDS = [["title", "Name", 80], ["helps", "What this helps with", 200], ["ask", "A question to start with", 200], ["doTogether", "One thing to do together", 500],
   ["adapt", "Ways to adapt it", 200], ["pause", "When to pause and get help", 400], ["output", "Something useful to keep", 200], ["followUp", "A question for next time", 200]];
+// Where Pathway is used. The visit, actions and follow-up are the same everywhere; words, activities, guidance and who may see what are
+// not. Only supported housing is built and checked, so the others stay locked: the server refuses them (POST /api/settings).
+export const CARE_SETTINGS = [
+  { id: "housing", name: "Supported housing", open: true },
+  { id: "adult", name: "Adult social care", open: false, needs: ["Its own safeguarding procedure", "Mental capacity and best interests rules", "Who may speak for the person", "Medicines and care plan rules", "What is shared with the council and health"] },
+  { id: "children", name: "Children and family services", open: false, needs: ["The local child protection procedure", "Who holds parental responsibility", "The child's own consent", "What each parent may see", "A new design for sign-in and sharing"] },
+];
+export const careProblem = (id) => { const c = CARE_SETTINGS.find((x) => x.id === id); return !c ? "Pick a care setting from the list." : c.open ? "" : `${c.name} is locked. It needs its own rules, built and approved locally, before anyone can turn it on.`; };
 export const ADAPT_MAX = 6;
 export const CONTACT_MAX = 5;
 export const CARD_MAX = 60;
