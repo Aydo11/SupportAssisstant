@@ -442,7 +442,7 @@ const ownPrep = (ctx) => {
 const chosenPrep = (ctx) => {
   const m = ctx.match(/^([A-Z]+) CHOSE TODAY'S FOCUS: "(.*?)"(?: \(risk: (.*?)\))?\. (.*?)\. Use it/m);
   if (!m) return null;
-  const [, who, t, risk = "", how] = m, name = who[0] + who.slice(1).toLowerCase(), checks = ctx.match(/Keep a quick check-in on (.*?) \(/)?.[1].split(" and ") ?? [];
+  const [, who, focus, risk = "", how] = m, t = focus.replace(/[.\s]+$/, ""), name = who[0] + who.slice(1).toLowerCase(), checks = ctx.match(/Keep a quick check-in on (.*?) \(/)?.[1].split(" and ") ?? [];
   const type = ctx.match(/^SESSION TYPE: (review|appt)\b/m)?.[1], q = (text) => ({ text, forRisk: risk });
   if (type) return { // the session types: questions in the type's own order, nothing else made up
     proofToCollect: type === "review" ? ["Photo of the signed support plan and risk assessment", "The new targets with their dates"] : ["Photo of the appointment letter", "Outcome letter, prescription or next appointment card"],

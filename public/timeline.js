@@ -156,7 +156,8 @@ export function openItems(r) {
     open = open.filter((x) => !x.attempt); // a booked next attempt is done once any later visit or attempt is on file
     // A step due by a missed visit stays open: carried forward as "not done: missed visit", never marked done.
     if (s.type === "Missed") { open = open.map((x) => (x.due && x.due <= s.date ? { ...x, missedOn: x.missedOn ?? s.date } : x)); if (s.attempt) open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id, attempt: true }))); continue; }
-    if (!s.followUps) open = [];
+    if (s.imported && !s.followUps) { /* an old record brought in: it answers nothing, so it closes nothing */ }
+    else if (!s.followUps) open = [];
     else for (const f of s.followUps) if (f.status === "done" || f.status === "dropped") open = open.filter((x) => !(x.text === f.text && x.from === f.from));
     open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id })), ...s.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: s.date, ...(a.ask && { ask: a.ask }) }))); // ask: a referral's own question (taps.js). An action's "when" is when it was recorded, not a due date
   }
