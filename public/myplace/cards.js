@@ -1,10 +1,43 @@
 // My support cards (My Week): four short parts in the tenant's own words, kept private until they choose what to share.
 // openCards(root, { home, draft, onChange, onBack }). home is null for a visitor: then nothing is saved or sent from here.
 // The server checks everything again (tenant.js). Everything drawn from saved words goes through esc.
+import { pic, openDays } from "./tiles.js";
+import { still, clink, useCss as tileCss } from "./coins.js";
+import { daysBetween } from "./moneyplan.js";
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-export const PARTS = [["want", "What I want to do", "For example: cook tea twice this week."], ["tryIt", "What I'll try", "One small thing you will do."],
-  ["help", "What I'd like help with", "Something your worker could do."], ["when", "When I want to check in", "The day you want to look back at this."]];
+export const PARTS = [["want", "What I want to do", "hobby"], ["tryIt", "What I'll try", "small"], ["help", "What I'd like help with", "together"], ["when", "When I want to check in", "date"]];
 export const DID = [["yes", "Yes"], ["partly", "Partly"], ["blocked", "Something got in the way"], ["skip", "Skip"]];
+// The tiles for each part. What is on a tile is exactly what it adds, after the part's first words.
+const OFTEN = ["How often?", [["once this week", "every-once"], ["twice this week", "every-twice"], ["every day", "every-daily"]]], TIME = ["What time of day?", [["in the morning", "morning"], ["in the afternoon", "afternoon"], ["in the evening", "evening"]]];
+export const BUILD = {
+  want: { stem: "I want to", what: [["cook tea at home", "cook"], ["plan a food shop", "food"], ["get out more", "outside"], ["see my family", "family"], ["see my friends", "friends"], ["do my hobby", "hobby"], ["go to the gym", "gym"], ["keep my room tidy", "tidy"], ["save some money", "jar"], ["sleep better", "sleep"], ["sort out my post", "form"], ["make time to rest", "rest"]], more: [OFTEN, TIME, ["Who with?", [["on my own", "alone"], ["with someone", "together"]]]] },
+  tryIt: { stem: "I'll", what: [["start small", "small"], ["write a list", "list"], ["set an alarm", "alarm"], ["pick a day", "date"], ["make a phone call", "phone"], ["look up what's on", "look"], ["find the right bus", "bus"], ["put some money aside", "jar"], ["get my things ready", "tidy"], ["ask someone to come", "talk"]], more: [OFTEN, TIME] },
+  help: { stem: "I'd like someone to", what: [["come with me", "together"], ["show me how", "show"], ["talk it through with me", "talk"], ["remind me", "remind"], ["help me fill in a form", "form"], ["help me make a call", "phone"], ["help me find what's on", "look"], ["help me plan my money", "money"]], more: [["How often?", [["the first time", "every-once"], ["every week", "every-week"]]], TIME] },
+};
+const TYPED = "(their own words)";
+// The sentence as pieces: { t: text, w: the tile it came from }. Their own words come first, just as they wrote them.
+export function sentence(k, picks, typed = "") {
+  const { stem, what, more } = BUILD[k], own = typed.trim(), main = picks.filter((w) => what.some(([x]) => x === w)), out = own ? [{ t: own, w: TYPED }] : [];
+  if (!main.length) return out;
+  out.push({ t: `${own ? " " : ""}${stem} ` });
+  main.forEach((w, i) => out.push(...(i ? [{ t: i === main.length - 1 ? " and " : ", " }] : []), { t: w, w }));
+  for (const [, all] of more) { const w = all.map(([x]) => x).find((x) => picks.includes(x)); if (w) out.push({ t: " " }, { t: w, w }); }
+  return [...out, { t: "." }];
+}
+// On or off. Only one answer to each "How often?", "What time of day?" and "Who with?".
+export function toggle(k, picks, w) {
+  if (picks.includes(w)) return picks.filter((x) => x !== w);
+  const group = BUILD[k].more.map(([, all]) => all.map(([x]) => x)).find((all) => all.includes(w)) ?? [];
+  return [...picks.filter((x) => !group.includes(x)), w];
+}
+// The picture hops from its tile to its place in the sentence.
+function hop(img, to) {
+  if (still()) return;
+  const a = img.getBoundingClientRect(), b = to.getBoundingClientRect(), g = img.cloneNode();
+  Object.assign(g.style, { position: "fixed", left: `${a.left}px`, top: `${a.top}px`, zIndex: 20, pointerEvents: "none" }); img.closest(".cd").append(g);
+  const end = `translate(${b.left + b.width / 2 - a.left - a.width / 2}px, ${b.top + b.height / 2 - a.top - a.height / 2}px) scale(.5)`;
+  g.animate([{ transform: "none" }, { transform: end, opacity: .6 }], { duration: 220, easing: "cubic-bezier(.3,.7,.4,1)" }).finished.finally(() => { g.remove(); clink(to, "cn-drop"); });
+}
 const MAX = 400; // the same as tenant.js LIMITS.words
 const day = (d) => (d ? new Date(d.length === 10 ? `${d}T12:00:00Z` : d).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/London" }) : "");
 const short = (d) => new Date(d.length === 10 ? `${d}T12:00:00Z` : d).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/London" }).replace(",", "");
@@ -31,7 +64,7 @@ const label = (shared) => `<span class="cd-label ${shared ? "cd-is-shared" : ""}
 export const asText = (words) => PARTS.filter(([k]) => words[k]).map(([k, l]) => `${l}: ${show(k, words[k])}`).join("\n");
 
 export function openCards(root, { home = null, draft = null, onChange = () => {}, onBack = () => {} } = {}) {
-  useCss();
+  useCss(); tileCss();
   let cards = home?.cards ?? [], busy = false;
   const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/London" });
   const $ = (s) => root.querySelector(s);
@@ -101,29 +134,80 @@ export function openCards(root, { home = null, draft = null, onChange = () => {}
   }
 
   // ---------- Write or change a card ----------
+  // The card itself, with a row for each part. A new card goes through the parts one at a time first.
+  // said: words they wrote, now or before. picks: tiles tapped since. The sentence is both, and nothing else.
   function edit(card, from) {
-    const start = Object.fromEntries(PARTS.map(([k]) => [k, from?.[k] ?? ""]));
-    const read = () => Object.fromEntries(PARTS.map(([k]) => [k, $(`#cd-f-${k}`).value.trim()]));
-    const leave = () => { const v = read(); if (PARTS.some(([k]) => v[k] !== start[k].trim()) && !confirm("Leave without saving? Your words here will be lost.")) return; card || (home && !draft) ? list() : onBack(); };
-    draw(card ? "Change my card" : "My support card", `<p>Use your own words. You can leave any part empty.</p>
-      ${home ? "" : `<p class="cd-note">You are not signed in, so nothing is saved. Your words go when you close this page.</p>`}
-      <form class="cd-form" novalidate>${PARTS.map(([k, l, hint]) => `<div class="cd-field"><label for="cd-f-${k}">${l}</label><span class="cd-hint" id="cd-h-${k}">${hint}</span>${k === "when" ? `<input type="date" id="cd-f-${k}" min="2020-01-01" max="2099-12-31" value="${esc(start[k])}" aria-describedby="cd-h-${k}">` : `<textarea id="cd-f-${k}" rows="2" maxlength="${MAX}" aria-describedby="cd-h-${k}">${esc(start[k])}</textarea>`}</div>`).join("")}
-      ${home ? `<p class="cd-small">${card?.shared ? "Your worker keeps seeing your old words until you share again." : "Your worker can't see this unless you share it."}</p>` : ""}
-      <div class="cd-row">${home ? `<button class="cd-btn cd-main" value="keep">Save just for me</button><button class="cd-btn" value="share">Save, then choose what to share</button>` : `<button class="cd-btn cd-main" value="out">See my card to send or print</button>`}<button type="button" class="cd-quiet" id="cd-skip">Skip this</button></div></form>`,
-    { back: leave, backWord: card || (home && !draft) ? "Back to my cards" : "Back" });
-    $("#cd-skip").onclick = leave;
-    $("form").onsubmit = (e) => {
-      e.preventDefault();
-      const words = read(), next = e.submitter?.value;
-      if ($("#cd-f-when").validity.badInput) return fail(new Error("That day is not finished. Pick a day, or leave it empty."), $("#cd-f-when"));
-      if (!Object.values(words).some(Boolean)) return fail(new Error("Write something in one of the boxes first."), $("#cd-f-want"));
-      if (next === "out") return pick({ ...words });
-      act({ op: "save", ...(card && { id: card.id }), card: { ...words, from: from?.from ?? "own" } }, () => {
-        const c = card ? cards.find((x) => x.id === card.id) : cards.at(-1);
-        draft = null; // kept now: Back goes to the list
-        if (next === "share") pick(c); else list(card?.shared ? "Saved just for you. Your worker still sees your old words." : "Saved just for you.", c.id);
-      });
-    };
+    const start = Object.fromEntries(PARTS.map(([k]) => [k, from?.[k] ?? ""])), said = { ...start }, picks = { want: [], tryIt: [], help: [] };
+    const words = (k) => (k === "when" ? said.when : sentence(k, picks[k], said[k]).map((b) => b.t).join("")).trim();
+    const read = () => Object.fromEntries(PARTS.map(([k]) => [k, words(k)])), any = () => PARTS.some(([k]) => words(k));
+    const leave = () => { if (PARTS.some(([k]) => words(k) !== start[k].trim()) && !confirm("Leave without saving? Your words here will be lost.")) return; card || (home && !draft) ? list() : onBack(); };
+    const out = { back: leave, backWord: card || (home && !draft) ? "Back to my cards" : "Back" };
+    const visitor = home ? "" : `<p class="cd-note">You are not signed in, so nothing is saved. Your words go when you close this page.</p>`;
+
+    function paper(at = "") {
+      draw(card ? "Change my card" : "My support card", `<p>Tap a part to change it. You can leave any part empty.</p>${visitor}
+        <form class="cd-form" novalidate><div class="cd-parts">${PARTS.map(([k, l, p]) => `<button type="button" class="cd-part" data-part="${k}">${pic(BUILD[k]?.what.find(([w]) => words(k).includes(w))?.[1] ?? p)}<span><small>${l}</small>${words(k) ? `<b>${esc(show(k, words(k)))}</b>` : "<i>Tap to add</i>"}</span></button>`).join("")}</div>
+        ${home ? `<p class="cd-small">${card?.shared ? "Your worker keeps seeing your old words until you share again." : "Your worker can't see this unless you share it."}</p>` : ""}
+        <div class="cd-row">${home ? `<button class="cd-btn cd-main" value="keep">Save just for me</button><button class="cd-btn" value="share">Save, then choose what to share</button>` : `<button class="cd-btn cd-main" value="out">See my card to send or print</button>`}<button type="button" class="cd-quiet" id="cd-skip">Skip this</button></div></form>`, out);
+      root.querySelectorAll("[data-part]").forEach((b) => (b.onclick = () => part(PARTS.findIndex(([k]) => k === b.dataset.part), false)));
+      if (at) $(`[data-part="${at}"]`).focus();
+      $("#cd-skip").onclick = leave;
+      $("form").onsubmit = (e) => {
+        e.preventDefault();
+        const w = read(), next = e.submitter?.value;
+        if (!any()) return fail(new Error("Put something on your card first. Tap any part."));
+        if (next === "out") return pick({ ...w });
+        act({ op: "save", ...(card && { id: card.id }), card: { ...w, from: from?.from ?? "own" } }, () => {
+          const c = card ? cards.find((x) => x.id === card.id) : cards.at(-1);
+          draft = null; // kept now: Back goes to the list
+          if (next === "share") pick(c); else list(card?.shared ? "Saved just for you. Your worker still sees your old words." : "Saved just for you.", c.id);
+        });
+      };
+    }
+
+    // One part. guided: Next goes on to the next part, not back to the card.
+    function part(i, guided) {
+      const [k, l] = PARTS[i], go = () => (!guided || i === PARTS.length - 1 ? paper(k) : part(i + 1, true));
+      const nav = `<div class="cd-row"><button type="button" class="cd-btn cd-main" id="cd-next"></button><button type="button" class="cd-quiet" id="cd-end">Finish here</button></div>`;
+      const label = () => { $("#cd-next").textContent = !guided ? "Done" : words(k) ? "Next" : "Skip this part"; $("#cd-end").hidden = !guided || i === PARTS.length - 1 || !any(); };
+      const at = !guided ? { back: () => paper(k), backWord: "Back to my card" } : i ? { back: () => part(i - 1, true), backWord: "Back" } : out;
+      if (k === "when") {
+        draw(l, `<p class="cd-line cd-day" role="status"></p><div id="cd-days"></div>${nav}`, at);
+        const tell = () => { $(".cd-day").innerHTML = words(k) ? `<span>${day(words(k))}</span><button type="button" class="cd-quiet" id="cd-none">No day</button>` : "Tap the day you want to look back at this."; if ($("#cd-none")) $("#cd-none").onclick = () => { said.when = ""; days.set(""); tell(); days.focus(); }; label(); };
+        const days = openDays($("#cd-days"), { value: said.when, from: today(), today: today(), label: l, typed: "The day", onPick: (d) => { said.when = d; tell(); },
+          check: (d) => (d === start.when ? "" : d < today() ? "That day has gone. Pick today or a later day." : daysBetween(today(), d) > 366 ? "Pick a day in the next 12 months." : "") });
+        tell();
+      } else {
+        const { stem, what, more } = BUILD[k], tile = ([w, p]) => `<button type="button" class="ti-tile" data-w="${esc(w)}" aria-pressed="false">${pic(p)}<span>${esc(w)}</span></button>`;
+        draw(l, `${guided && !i ? visitor : ""}<div class="cd-build"><div class="cd-line"></div><p class="cd-sr" role="status"></p>
+            <div class="ti-tiles">${what.map(tile).join("")}</div><div class="cd-more">${more.map(([q, all]) => `<h2>${q}</h2><div class="ti-tiles">${all.map(tile).join("")}</div>`).join("")}</div></div>
+          <div class="cd-field" hidden><label for="cd-f-${k}">In my own words</label><span class="cd-hint" id="cd-h-${k}">Type, or use the microphone on your keyboard.</span><textarea id="cd-f-${k}" rows="3" maxlength="${MAX}" aria-describedby="cd-h-${k}"></textarea></div>
+          <button type="button" class="cd-quiet" id="cd-own"></button>${nav}`, at);
+        const line = $(".cd-line"), box = $("textarea");
+        const see = (speak = true) => {
+          const bits = sentence(k, picks[k], said[k]);
+          line.innerHTML = bits.length ? bits.map((b) => (b.w ? `<button type="button" class="cd-bit" data-off="${esc(b.w)}" aria-label="Take off: ${esc(b.t)}">${esc(b.t)}</button>` : esc(b.t))).join("") : `<span class="cd-small">${stem}…</span>`;
+          root.querySelectorAll(".cd-build .ti-tile").forEach((b) => b.setAttribute("aria-pressed", picks[k].includes(b.dataset.w)));
+          $(".cd-more").hidden = !picks[k].some((w) => what.some(([x]) => x === w));
+          if (speak) $(".cd-build [role=status]").textContent = words(k) || "Nothing picked.";
+          $("#cd-own").textContent = !box.parentElement.hidden ? "Use pictures instead" : words(k) ? "Change the words" : "Use my own words";
+          $(".cd-err").textContent = ""; label();
+        };
+        $(".cd-build").onclick = (e) => {
+          const b = e.target.closest("button"); if (!b) return;
+          if (b.dataset.off === TYPED) said[k] = ""; else picks[k] = toggle(k, picks[k], b.dataset.w ?? b.dataset.off);
+          if (words(k).length > MAX) { picks[k] = toggle(k, picks[k], b.dataset.w); return fail(new Error("That is as much as fits on one part.")); }
+          see();
+          if (b.dataset.off) return (line.querySelector("button") ?? $(".ti-tile")).focus({ preventScroll: true });
+          const bit = line.querySelector(`[data-off="${CSS.escape(b.dataset.w)}"]`); if (bit) hop(b.querySelector("img"), bit);
+        };
+        box.oninput = () => { said[k] = box.value; picks[k] = []; see(false); };
+        $("#cd-own").onclick = () => { const on = box.parentElement.hidden; box.parentElement.hidden = !on; $(".cd-build").hidden = on; if (on) box.value = words(k); see(false); (on ? box : $(".ti-tile")).focus(); };
+        see(false);
+      }
+      $("#cd-next").onclick = go; $("#cd-end").onclick = () => paper(k);
+    }
+    PARTS.some(([k]) => start[k]) ? paper() : part(0, true);
   }
 
   // ---------- Choose the parts, see exactly what goes, then send or cancel ----------

@@ -60,5 +60,20 @@
 @media(prefers-reduced-motion:reduce){.cd *{transition-property:background-color!important}.cd-btn:active,.cd-quiet:active{transform:none}}
 @media print{html.cd-printing body *{visibility:hidden}html.cd-printing .cd-paper,html.cd-printing .cd-paper *{visibility:visible;color:#000}html.cd-printing .cd-paper{position:absolute;inset:0 0 auto;background:none}}
 
+/* Building a card from pictures */
+.cd-parts{display:grid;gap:10px}
+.cd-part{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;padding:12px 14px;text-align:left;font:inherit;color:inherit;background:var(--card);border:1.5px solid var(--edge);border-radius:16px;cursor:pointer;touch-action:manipulation;transition:transform .1s var(--out),background-color .15s ease}
+.cd-part>span{display:grid;gap:2px;min-width:0}.cd-part small{font-size:1rem;line-height:1.3;color:var(--muted)}.cd-part b{white-space:pre-line;line-height:1.35}.cd-part i{font-style:normal;color:var(--act);text-decoration:underline;text-underline-offset:4px}
+.cd-part:active{transform:translateY(2px);background:var(--tint)}
+.cd-build,.cd-more{display:grid;gap:14px;min-width:0}
+.cd .cd-line{position:sticky;top:52px;z-index:2;min-height:64px;padding:12px 14px;line-height:2;font-weight:500;background:var(--card);border:1.5px solid var(--edge);border-left-width:6px;border-radius:12px;box-shadow:0 3px 0 rgba(24,36,45,.12)}
+.cd .cd-line .cd-small{font-size:1.125rem;line-height:2}
+.cd .cd-day{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;line-height:1.4}
+.cd-bit{display:inline-flex;align-items:center;min-height:44px;max-width:100%;margin:2px 0;padding:4px 8px;text-align:left;font:inherit;font-weight:650;line-height:1.3;color:var(--ink);background:var(--tint);border:0;border-bottom:2.5px solid var(--act);border-radius:6px;cursor:pointer;white-space:pre-line}
+.cd-bit:active{background:var(--panel)}
+#cd-own{justify-self:start;margin-left:-8px}
+@media(hover:hover) and (pointer:fine){.cd-part:hover,.cd-bit:hover{background:var(--panel)}}
+@media(max-height:30em),(max-width:19.5em){.cd .cd-line{position:static}}
+
 /* links inside a sentence that matter in an emergency: a full-size target */
 .cd-tap{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
