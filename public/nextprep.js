@@ -81,7 +81,7 @@ export function codePrep(r, { today, choice = null, swap = null }) {
 const cut = (t) => String(t ?? "").slice(0, 300);
 export const usedPrep = (p, { open = [], first = "" } = {}) => (!p ? null : { focus: cut(p.mainFocus), outcome: cut(p.plannedOutcome), questions: readyQuestions(open, p.questions ?? [], ASK_MAX, first).map((q) => cut(q.text)),
   sheets: (p.guide?.material ?? []).map((m) => cut(m.name)), at: p.made?.at ?? p.auto?.at ?? "", how: p.made?.how ?? "" });
-export const HOW_MADE = { ai: "Made with AI help", code: "Made without the AI, from the file" };
+export const HOW_MADE = { ai: "Made with AI help", code: "Made without the AI, from the file", plain: "Made from the file: the worker set the AI's plan aside" };
 
 // What happened at the visit, for the next PREPARE: copied from the signed note, never worded by the AI.
 export function afterLine(n, first) {

@@ -41,7 +41,7 @@ export const ROUTE_ROLES = {
   "POST /api/archive": LEADS, "POST /api/unarchive": LEADS,
   // The tenant's file: sessions, notes, proofs, plans, forms, photo, flags and AI help while writing.
   ...Object.fromEntries(["missed", "photo", "late-entry", "proofs", "agree", "files", "forms", "forms/confirm", "start", "session-end", "late-session", "paper-entry", "cancel-session", "typing", "typing/load", "welfare/draft", "welfare", "entry",
-    "plan", "swap", "handout", "guide", "prepare", "build-focus", "build-focus/deepen", "write", "draft/answer", "draft/extra", "elaborate", "tell", "suggest-steps", "suggested", "rms-steps", "rms-steps/suggest", "approve", "flags", "flags/resolve", "edit", "edit/apply", "edit/recheck", "risks/check", "risks/save", "risks/dismiss", "materials", "materials/make"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
+    "plan", "swap", "handout", "guide", "prepare", "prep/edit", "build-focus", "build-focus/deepen", "write", "draft/answer", "draft/extra", "elaborate", "tell", "suggest-steps", "suggested", "rms-steps", "rms-steps/suggest", "approve", "flags", "flags/resolve", "edit", "edit/apply", "edit/recheck", "risks/check", "risks/save", "risks/dismiss", "materials", "materials/make"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
   "POST /api/book": ["worker", "manager", "admin"], // book the next visit: the key worker, cover while their session is open, and the team's manager or an admin
   "POST /api/actions": READERS, // who may set, sign off or send back audit tasks: actionProblem
   "GET /api/proof-file": READERS, "GET /api/form-file": READERS, "GET /api/photo": READERS,

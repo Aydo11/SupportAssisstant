@@ -12,7 +12,9 @@ export const longDate = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDat
 // [key, label, most characters]. adapt is one idea per line.
 export const CARD_FIELDS = [["title", "Name", 80], ["helps", "What this helps with", 200], ["ask", "A question to start with", 200], ["doTogether", "One thing to do together", 500],
   ["adapt", "Ways to adapt it", 200], ["pause", "When to pause and get help", 400], ["output", "Something useful to keep", 200], ["followUp", "A question for next time", 200]];
-export const ADAPT_MAX = 6, CONTACT_MAX = 5, CARD_MAX = 60;
+export const ADAPT_MAX = 6;
+export const CONTACT_MAX = 5;
+export const CARD_MAX = 60;
 export const CARD_TOPICS = [["open", "Open"], ...TOPICS.map((t) => [t.id, t.label])];
 
 // Too long is refused, never cut: half a safeguarding step is worse than none.

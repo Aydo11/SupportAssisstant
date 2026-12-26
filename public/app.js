@@ -82,6 +82,7 @@ import { rmsStepsCard } from "/rmssteps.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
 import { supportLinksCard } from "/supportview.js";
 import { setHousing, COVERS } from "/housing.js";
+import { prepTools, wirePrepTools } from "/prepedit.js";
 import { sessionHelpCards } from "/sessionlibview.js";
 import { SESSION_TYPES } from "/guide.js";
 import { hardVisit, offerHtml } from "/debrief.js"; // an offer of help after a hard visit
@@ -1164,6 +1165,7 @@ async function prep(id, choice) {
   <section class="vs-focusbox" aria-label="Today's focus"><div class="vs-fb-k">${esc(["Today's focus", p.choice ? chosenLine(p.choice, first(r)) : "", p.choice?.type ? SESSION_TYPES[p.choice.type]?.label ?? "" : ""].filter(Boolean).join(" · "))}</div><div class="vs-fb-t">${esc(focus)}${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}</div>${p.choice?.custom ? `<div class="muted">${esc(p.choice.custom.linked)}${p.choice.custom.suggest ? `. ${esc(p.choice.custom.suggest)} <a href="#/residents/${esc(id)}/plan">Open Plan & risks</a>` : ""}</div>` : ""}${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}${why.length && byHand(p) ? `<div class="warn-text gr-made">Changed since this was made: ${esc(why.join(", "))}. The focus you chose together is kept.</div>` : ""}
     ${r.archived ? "" : `<button type="button" class="btn quiet vs-change" id="refocus-btn">Change the focus</button>`}</section>
   ${p.plannedOutcome ? `<section class="gr-good" aria-labelledby="gr-good-h"><h2 id="gr-good-h">What good looks like today</h2><p>${esc(p.plannedOutcome)}</p>${r.archived ? "" : `<p class="muted">If ${fn} wants something else: ${plan2 ? `try "${esc(plan2.title)}"` : "ask what would help today"}. Tap Change the focus.</p>`}</section>` : ""}
+  ${prepTools(r, p, { esc, nice })}
   <div class="vs-folds">
   <details class="vs-fold" id="vs-f-know" open><summary><span class="vs-fn" aria-hidden="true">1</span><h2>Know before you go in</h2></summary><div class="vs-fold-b">
 <div class="vs-list">${risks.slice(0, 2).map((k) => `<div class="vs-rk"><div class="vs-rk-h"><b>${esc(k.name)}</b><span class="vs-pill ${lvl(k)[0]}">${lvl(k)[1]} · ${k.plan ? "has a plan" : "no plan yet"}</span></div><span class="muted">Risk ${k.score} out of 10.${k.plan ? ` Plan from ${esc(nice(k.plan))}.` : ""}</span></div>`).join("") || `<div class="vs-rk muted">No risks on file.</div>`}
@@ -1218,6 +1220,7 @@ async function prep(id, choice) {
   <div class="vs-bar" role="group" aria-label="Get ready"><a class="btn quiet" href="#/today">Back</a><p id="vs-foot-n" class="muted"></p><a class="btn vs-go" href="#/live/${id}">${r.session ? "Back to the visit" : "Start the visit"} ${icon("chevron", 20)}</a></div>`;
   app.querySelector("#paper-print").onclick = () => paperSheet(r, readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)), p.proofToCollect ?? []);
   wirePickers(app);
+  wirePrepTools(app, r, { api, toast, aiWorking, again: () => prep(id), body: { worker: user().name, open: openItems(r) } });
   app.querySelector("#ai-again")?.addEventListener("click", async (e) => {
     const b = e.currentTarget, msg = app.querySelector("#ai-again-msg");
     b.disabled = true; aiWorking(msg, ["Asking the AI…", "Keeping the same focus…"], { compact: true });

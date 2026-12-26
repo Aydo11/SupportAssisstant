@@ -2551,7 +2551,8 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .act .btn{background:var(--btn);border-radius:var(--radius);font-weight:600;min-height:48px}.act .btn:hover{background:var(--btn-hover)}.act .btn.ghost{background:var(--card);color:var(--ink);border-color:var(--line-strong)}
 .act h1{font:700 clamp(28px,5vw,34px)/1.15 var(--font);letter-spacing:-.025em}.act h2{font:650 21px/1.3 var(--font);letter-spacing:-.015em}.act h3{font:650 20px/1.3 var(--font)}
 .act-in{font-size:18px;line-height:1.5}.act-lead{font-size:18px}
-.act[data-size="1"] .act-in{zoom:1.12}.act[data-size="2"] .act-in{zoom:1.25}
+.act[data-size="1"] .act-in{zoom:1.12!important}.act[data-size="2"] .act-in{zoom:1.25!important}/* over the phone rule above, which makes everything 12% smaller */
+@media (max-width:599px){.act[data-size="1"] .act-in{zoom:1!important}.act[data-size="2"] .act-in{zoom:1.12!important}}
 .act .art .a{fill:var(--acc-soft)}
 /* Help, Pause and Talk it through: one row, always in the same place */
 .act-head{position:sticky;top:0;z-index:4;background:var(--bg)}.act-head .act-top{position:static}

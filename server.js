@@ -45,6 +45,7 @@ import { certChoices } from "./public/growthplus.js";
 import { checkSort } from "./sort.js";
 import { checkPack, detector, wordsIn, marks, setFor, SURE } from "./formpack.js";
 import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate, textFrom } from "./sheetimport.js";
+import { usedRecords, editPrep } from "./public/prepedit.js";
 import { setHousing, cleanHousing, homeLine } from "./public/housing.js";
 import { SEED as SUPPORT_SEED, editLinks } from "./public/supportlinks.js";
 import { SEED_CARDS, NO_GUIDANCE, CARD_MAX, DEMO_ON_CALL, demoGuidance, cleanCard, cleanGuidance, stateOf } from "./public/sessionlib.js";
@@ -2041,8 +2042,9 @@ const routes = {
     // never replaced by one Pathway picks. Nothing is refreshed once the session has started.
     if (!dry) await nextRunning(r.id);
     const at = new Date().toISOString(), today = opt?.today ?? visitDay(r), sig = prepSig(view(r)), was = s.prep, picked = b.choice?.by === "picked";
-    const again = !dry && !!b.again && !!was; // "Try the AI again" on one made without it: the same focus
-    if (again && (was.made?.how !== "code" || s.session)) return was;
+    const again = !dry && !!(b.again || b.remake || b.plainPlan) && !!was; // the same focus. again: "Try the AI again" on one made without it. remake, plainPlan: Change this plan (prepedit.js)
+    if (again && (s.session || (b.again && was.made?.how !== "code"))) return was;
+    const plain = b.plainPlan === true || (!b.remake && !b.choice && was?.made?.how === "plain"); // set aside stays set aside until they ask for the AI
     const next = dry || again ? null : was ? (picked || (!b.choice && byHand(was)) ? was : null) : !b.choice || picked ? s.nextPrep : null, why = next && !s.session && !byHand(next) ? staleWhy(next, view(r)) : [];
     if (next && !why.length) { if (next !== was) { s.prep = next; s.nextPrep = null; save(); } return s.prep; }
     const wk = s.roadmap?.weeks.find((w) => w.week === planWeek(s.roadmap.start ?? r.moveIn, today)), swap = wk?.swap;
@@ -2053,8 +2055,8 @@ const routes = {
     const hadGuide = !!s.prep?.guide; // after "Choose a different focus", the guide is made again for the new focus
     const since = sinceLast(view(r)), sinceIn = since.length ? `\nSINCE LAST SESSION (missed visits and short contacts since the last full session; ask about them first, e.g. "${sinceQ(since).text}"):\n${sinceBlock(since)}` : "";
     // The AI can't be reached: made in code from the file, and marked so (nextprep.js codePrep). The visit can always go ahead.
-    let how = "ai";
-    const p = await ask("PREPARE", `${context(r)}${sinceIn}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}${b.after ? `\n${String(b.after).slice(0, 2000)}` : ""}`)
+    let how = plain ? "plain" : "ai";
+    const p = plain ? codePrep(view(r), { today, choice, swap }) : await ask("PREPARE", `${context(r)}${sinceIn}\n\nOPEN NEXT STEPS (start the session from these): ${JSON.stringify(b.open ?? [])}\nWorker for this session: ${b.worker || r.worker}${b.worker && b.worker !== r.worker ? " (cover)" : ""}.${chose || (swap ? `\nTHIS WEEK'S FOCUS WAS CHANGED BY THE WORKER to "${swap.to}" (${swap.reason}). Use it as the main focus.${swap.checkIns.length ? ` Keep a check-in on ${swap.checkIns.join(" and ")}.` : ""}` : "")}${wk?.checkIns?.length ? `\nKeep a quick check-in on ${wk.checkIns.join(" and ")} (added to the plan after the last session).` : ""}${b.after ? `\n${String(b.after).slice(0, 2000)}` : ""}`)
       .catch((e) => { if (again) throw e; how = "code"; return codePrep(view(r), { today, choice, swap }); });
     // The resident's choice (or the worker's swap) wins over the AI's own choice of focus. Check-ins are kept once each, never the main focus.
     const w1 = (x) => String(x).toLowerCase().split(" ")[0], keepIns = (main, lead) => [...lead, ...(wk?.checkIns ?? []), ...p.checkIns].filter((c, k, all) => w1(c) !== w1(main) && all.findIndex((d) => w1(d) === w1(c)) === k).slice(0, MAX_CHECK_INS);
@@ -2070,6 +2072,7 @@ const routes = {
     // The first question picks up the missed visits and short contacts, whatever the AI wrote (timeline.js asks SINCE_Q first).
     if (since.length && !p.questions.some((q) => q.forRisk === sinceQ(since).forRisk)) p.questions.unshift(sinceQ(since));
     p.made = { at, how, sig, forDate: today };
+    p.sources = usedRecords(r, allNotes(r), b.open ?? []);
     if (dry) return p;
     // Asked for twice, or the focus chosen or the session started while this was being made: what is there now stays.
     if ((next || again || picked) && s.prep && (s.prep !== was || s.session)) return s.prep;
@@ -2080,6 +2083,13 @@ const routes = {
     s.nextPrep = null; // this visit's Get ready is made now
     save();
     return s.prep;
+  },
+  "POST /api/prep/edit": (r, b, _, me) => {
+    const s = state(r.id);
+    if (!s.prep) bad("There is no plan to change yet.");
+    if (s.session) bad("This visit has started, so the plan stays as it is. Change the focus on the session screen instead.");
+    s.prep = editPrep(s.prep, b, me.name, new Date().toISOString());
+    save(); return s.prep;
   },
   "POST /api/write": async (r, b, _, me) => {
     if (MOCK) b = JSON.parse(JSON.stringify(b).replaceAll("[Mock] ", "")); // the practice AI marks its plans; a note never carries the mark
