@@ -47,7 +47,7 @@ export function residentSummary(r, noteId, { others = [], today = "" } = {}) {
   const visit = s.nextSteps.find((x) => x.due && NEXT.test(x.text));
   const steps = readBack(null, s.nextSteps.filter((x) => x !== visit), { first }).map((l) => l.text); // readBack also drops the staff-only ones
   leftOut += s.nextSteps.filter((x) => x !== visit && x.text).length - steps.length;
-  const past = sessions(r).filter((x) => x.type !== "Missed").map((x) => x.date), next = visit?.due ?? nextSessionDate(past, n.date) ?? "";
+  const past = sessions(r).filter((x) => x.type !== "Missed").map((x) => x.date), next = visit?.due ?? (r.booked?.date > n.date ? r.booked.date : nextSessionDate(past, n.date)) ?? "";
   return { first, date: n.date, worker: n.worker ?? "", concern, next: !r.archived && next >= today ? next : "",
     groups: [{ key: "did", heading: "What we did", lines: did }, { key: "said", heading: "What you said", lines: said }, { key: "steps", heading: "What we agreed to do next", lines: steps.filter((x) => ok(x)) }], leftOut };
 }

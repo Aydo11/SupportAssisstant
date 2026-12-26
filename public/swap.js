@@ -23,7 +23,7 @@ export function resolveRisk(risks, text, freeText = false) {
     const best = named.filter(k => !named.some(other => other !== k && (" " + words(other.name).join(" ") + " ").includes(" " + words(k.name).join(" ") + " ")));
     return best.length === 1 ? best[0] : undefined;
   }
-  const matches = risks.filter(k => tokens.includes(words(k.name)[0]));
+  const matches = risks.filter(k => words(k.name)[0] !== "self" && tokens.includes(words(k.name)[0])); // "Self-harm" is not "Self-neglect"
   return matches.length === 1 ? matches[0] : undefined;
 }
 

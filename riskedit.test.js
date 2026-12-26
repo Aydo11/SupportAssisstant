@@ -60,6 +60,8 @@ test("sessions suggest risks from the word check; suggestions never change the a
   assert.deepEqual(s.map((x) => [x.kind, x.name, x.date]), [["change", "Money and rent", "2026-12-08"], ["new", "Physical health", "2026-12-08"], ["new", "Safeguarding, abuse and exploitation", "2026-12-01"]]);
   assert.equal(s.find((x) => x.area === "Money and debt").words, "money went missing");
   // "Not now" (or accepted) hides that area up to that session; a later session can raise it again.
+  const self = riskSuggestions({ notes: [{ id: "n9", date: "2026-12-08", text: "He talked about hurting himself." }], risks: [{ name: "Self-neglect", score: 6 }], since: "2026-10-01" });
+  assert.deepEqual(self.map((x) => [x.kind, x.name]), [["new", "Self-harm and suicide"]]); // never "change Self-neglect"
   const after = riskSuggestions({ notes, risks, since: "2026-10-01", handled: [{ area: "Safeguarding, abuse and exploitation", date: "2026-12-01" }] });
   assert.ok(!after.some((x) => x.area === "Safeguarding, abuse and exploitation"));
   // A safeguarding flag on a signed note counts too.

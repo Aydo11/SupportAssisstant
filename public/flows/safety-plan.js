@@ -15,6 +15,9 @@ export const STEPS = [
 const COPY = [["me", "Me"], ["worker", "My worker"], ["someone", "Someone I chose"]];
 const NOTE = [["made", "Only that we made a plan"], ["all", "The plan as well"]];
 
+// The copy they keep: their own words, and help to ring as the admin entered it in the Services directory.
+export const planDoc = (s, svcs = []) => `<h1>My plan</h1>${STEPS.filter(([k]) => s.plan[k].length || (k === "call" && svcs.length)).map(([k, w]) => `<h2>${esc(w)}</h2><ul>${[...s.plan[k], ...(k === "call" ? svcs.map((x) => [x.name, x.phone].filter(Boolean).join(": ")) : [])].map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`).join("")}<p>In danger right now? Ring 999.</p>`;
+
 export const safetyPlan = {
   id: "safety-plan",
   title: "My safety plan",
@@ -36,6 +39,7 @@ export const safetyPlan = {
       ${all ? `<h2 tabindex="-1" data-focus>Your plan is ready</h2>
         <div class="fl-apptcard"><h2>My safety plan</h2><dl>${STEPS.map(([x, w], i) => `<div><dt><button type="button" class="fl-link" data-k="step" data-v="${i}">${esc(w)}</button></dt><dd>${esc(s.plan[x].join(" · ") || "–")}</dd></div>`).join("")}</dl></div>
         <div class="label">Who has a copy?</div>${chips("copy", COPY, s.copy, "Who has a copy")}
+        <button type="button" class="btn" data-k="print" data-v="">Print or save my copy</button>
         <div class="label">What can go in your notes?</div>${chips("note", NOTE, s.note, "What goes in the notes")}
         <p class="muted fl-small">${s.note === "all" ? "Your notes will list the plan in your words." : "Your notes will only say a plan was made and who has a copy. The plan stays yours."}</p>`
       : `<h2 tabindex="-1" data-focus>Step ${s.step + 1} of ${STEPS.length}: ${esc(h)}</h2><p>${esc(ask)}</p>
@@ -50,6 +54,9 @@ export const safetyPlan = {
     if (k === "ok") return (s.ok = v), true;
     if (k === "kind" || k === "note" || k === "safeguard") return (s[k] = s[k] === v ? "" : v), true;
     if (k === "copy") return (s.copy = s.copy.includes(v) ? s.copy.filter((x) => x !== v) : [...s.copy, v]), true;
+    if (k === "print") { // their only copy to keep: a plan that is not in the notes is gone once the note is signed. The title says nothing about what it is.
+      import("/actions.js").then((m) => m.printDoc("My plan", planDoc(s, servicesFor(ctx, "mental")))).catch(() => {});
+      return "Opening your copy."; }
     if (k === "step") return (s.step = Math.max(0, Math.min(STEPS.length, Number(v) || 0))), true;
     for (const [x] of STEPS) { const a = pickOn(k, v, `plan:${x}`, s.plan[x], root, 8); if (a !== undefined) return a; }
   },

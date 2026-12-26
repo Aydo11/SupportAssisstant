@@ -67,7 +67,7 @@ export const ideaLabel = (idea, first, worker = "") => ({ theirs: `${first}'s id
 // ---- Read it back before they sign: the note's key points in plain words, from its sections (no AI) ----
 const sectionText = (note, re) => String(note?.sections?.find((s) => re.test(s.heading))?.text ?? "").trim();
 // The first plain sentence: labels ("Focus: …") and who chose the focus are for the record, not for reading back.
-const LABEL = /^(\[[^\]]*\]\s*)?[A-Z][\w' ]{0,25}:\s|\bchose it\b|^Picked from the plan\b/;
+const LABEL = /^(\[[^\]]*\]\s*)?[A-Z][\w' ]{0,25}:\s|\bchose it\b|^Picked from the plan\b|^The worker wrote this focus\b/;
 const firstSentence = (t, max = 160) => { const all = String(t ?? "").replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s+/), s = all.find((x) => !LABEL.test(x)) ?? all[0] ?? ""; return s.length > max ? `${s.slice(0, max).replace(/\s+\S*$/, "")}…` : s; };
 const dayName = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 // Said to them: "Alex to ring the GP" → "Ring the GP"; "a letter to Alex" → "a letter to you".

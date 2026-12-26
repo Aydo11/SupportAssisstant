@@ -14,7 +14,7 @@ export const pickView = (id, label, presets, chosen, ownLabel = "Something else 
 export function pickOn(k, v, id, arr, root, max = 8) {
   if (k === id) { const i = arr.indexOf(v); if (i >= 0) return arr.splice(i, 1), true; if (arr.length >= max) return `${max} at most. Take one off first.`; return arr.push(v), true; }
   if (k !== `${id}-add`) return undefined;
-  const t = clean(root.querySelector(`#${id}-own`)?.value, 80);
+  const t = clean(root.querySelector(`[id="${id}-own"]`)?.value, 80);
   if (t === null) return REFUSED;
   if (!t) return "Type it in first.";
   if (arr.includes(t)) return "That's already there.";

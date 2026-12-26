@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { openDb } from "./storedb.js";
 import { createHash, createHmac, randomUUID, randomBytes } from "node:crypto";
-import { ask as askAi, MOCK, DEMO, analyse, writeNote, notSavedYet, onUsage, costSummary, concernSent } from "./ai.js";
+import { ask as askAi, MOCK, DEMO, analyse, writeNote, notSavedYet, onUsage, costSummary, concernSent, holdLower } from "./ai.js";
 import { readLogs, readDocs, planImport, importedNote, aiBit, flat, SOURCE as RM_SOURCE } from "./roommatch.js";
 import { checkFile, ragFor, finalScores, auditPrompt, scoreNote } from "./audit.js";
 import { redactor } from "./redact.js";
@@ -623,7 +623,7 @@ const rmsRow = ({ date, type, mode, mins, followUp, attachments, assignTo, detai
 });
 const sessionType = (t) => (typeInfo(t)?.form === "session" ? t : "Support");
 const sessionMode = (m) => (SESSION_MODES.includes(modeOf(m)) ? modeOf(m) : "In Person");
-const rmsFields = (i, sess, nextSteps, details, by) => rmsRow({ date: sess.date, type: sessionType(i.supportType), mode: sessionMode(i.how), mins: parseInt(i.duration, 10), followUp: nextSteps[0]?.due,
+const rmsFields = (i, sess, nextSteps, details, by) => rmsRow({ date: sess.date, type: sessionType(i.supportType), mode: sessionMode(i.how), mins: parseInt(i.duration, 10), followUp: nextSteps.map((x) => x.due).filter((d) => d > sess.date).sort()[0] ?? nextSteps[0]?.due, // the next contact, not a job for later today
   attachments: [...(i.proofNames || []), i.proof].filter(Boolean).join(", "), assignTo: [...new Set(nextSteps.flatMap((x) => String(x.who ?? "").split(/,\s*| and /)).map((n) => n.trim()).filter((n) => store._staff.some((s) => s.name === n)))].join(", "), details: withSteps(details, nextSteps), by });
 // Safeguarding and Incident entries (and a welfare check with a concern) tell the manager straight away: an Urgent item on their oversight list.
 const tellManager = (r, noteId, type, what, by) => {
@@ -645,7 +645,7 @@ const analyseNote = (r, noteId, proofNames = []) => {
   (s.analyses ??= {})[noteId] = { pending: true, at: new Date().toISOString() };
   save();
   analyse(`${context(r)}\n\nSIGNED NOTE ${noteId} (session ${n.date}, signed by ${n.worker}):\n${n.text}\nRISKS: ${(n.risks ?? []).join("; ")}\nRISK SCORES: ${r.risks.map((k) => `${k.name} ${k.score}`).join("; ")}\nGOALS: ${(n.goals ?? []).join("; ")}\nWORDS: ${n.words ?? ""}\nOUTCOME: ${n.outcomeText ?? ""}\nPROOF: ${[n.proof, ...proofNames].filter(Boolean).join("; ") || "none"}\nNEXT STEPS: ${JSON.stringify(n.nextSteps ?? [])}`, ask)
-    .then((a) => { s.analyses[noteId] = a; save(); });
+    .then((a) => { s.analyses[noteId] = holdLower(a, n); save(); });
 };
 
 // Daily audit (daily.js): end of the working day, UK time. Set DAY_CLOSE=HH:MM to change it.
@@ -1917,7 +1917,7 @@ const routes = {
     const w1 = (x) => String(x).toLowerCase().split(" ")[0], keepIns = (main, lead) => [...lead, ...(wk?.checkIns ?? []), ...p.checkIns].filter((c, k, all) => w1(c) !== w1(main) && all.findIndex((d) => w1(d) === w1(c)) === k).slice(0, MAX_CHECK_INS);
     if (choice) {
       const planned = wk && aboutWeek(choice, wk);
-      Object.assign(p, { choice, mainFocus: score ? `${choice.title} (${score})` : choice.title, ...(planned && { plannedOutcome: wk.outcome }), whyThisFocus: `${chosenLine(choice, first)}${choice.why ? ` (${choice.why.toLowerCase()})` : ""}.`, checkIns: keepIns(choice.risk || choice.title, must) });
+      Object.assign(p, { choice, mainFocus: score && !choice.custom ? `${choice.title} (${score})` : choice.title, ...(planned && { plannedOutcome: wk.outcome }), whyThisFocus: `${chosenLine(choice, first)}${choice.why ? ` (${choice.why.toLowerCase()})` : ""}.`, checkIns: keepIns(choice.risk || choice.title, must) });
     } else if (swap) Object.assign(p, { mainFocus: swap.to, plannedOutcome: wk.outcome, whyThisFocus: `Changed this week by ${swap.by}: ${swap.reason}.`, checkIns: keepIns(swap.to, swap.checkIns) });
     // Write your own: the questions the worker checked on the preview card are today's questions.
     if (choice?.custom?.questions.length) p.questions = choice.custom.questions.map((text) => ({ text, forRisk: choice.risk || "Today's focus", own: true }));
@@ -1941,6 +1941,9 @@ const routes = {
   "POST /api/write": async (r, b, _, me) => {
     b.words = bareQuote(b.words); b.wentWell = bareQuote(b.wentWell); if (b.felt) b.felt = { ...b.felt, words: bareQuote(b.felt.words) }; // the note adds the quote marks
     const s = state(r.id), sess = openSession(s), words = String(b.words || "").trim();
+    // What they typed to fix this note (a result, the proof, something they did) is not on the page: it stays when the note is written again.
+    const kept = s.draft?.focusKey === focusKey(s.prep) ? s.draft?.kept ?? [] : [];
+    for (const k of kept) { const now = String(b[k.field] ?? "").trim(); if (k.add ? !now.includes(k.text) : now === k.was) b[k.field] = k.add ? `${now} ${k.text}`.trim() : k.text; }
     b.wordsKind = b.wordsKind === "own" && !notSaid(words) ? "own" : "quote"; // "own": the worker's words for what they said, never in quote marks
     b.wordsTranslation = b.wordsKind === "own" || notSaid(words) ? "" : String(b.wordsTranslation ?? "").trim().slice(0, 1000);
     b.referrals = cleanReferrals(b.referrals);
@@ -2016,7 +2019,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     // Full note short of the 350-word aim: the facts did not stretch, so ask the worker 1 to 3 questions instead of padding.
     const short = noteWordCount(note.rmsDetails) < (checkMode() === "words" ? SESSION_RULES.aimWordsDetails : SESSION_RULES.thinWordsDetails); // Fact checks: only a very thin note is asked about
     const draftGaps = short ? [...new Set([...gapQuestions({ ...b, gapAnswers: gaps }, r.name.split(" ")[0]), ...(note.questionsBeforeApproval || [])])].slice(0, 3) : [];
-    const draft = { checkMode: checkMode(), focusKey: focusKey(s.prep), note, input: { ...b, date: sess.date, focusTitle: s.prep?.choice?.title ?? "" }, gaps: draftGaps, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextVisitDate(view(r), sess.date) }) };
+    const draft = { checkMode: checkMode(), focusKey: focusKey(s.prep), ...(kept.length && { kept }), note, input: { ...b, date: sess.date, focusTitle: s.prep?.choice?.title ?? "" }, gaps: draftGaps, suggested: (b.nextSteps || []).length ? [] : checkSuggestions(note.suggestedSteps, { sources: said, nextSession: nextVisitDate(view(r), sess.date) }) };
     draft.suggested.push(...carryAsks(draft.input, { first, worker: b.worker || r.worker, nextSession: nextVisitDate(view(r), sess.date), steps: [...(b.nextSteps || []), ...draft.suggested], was: s.draft?.suggested })); // unfinished things, and who checks on them soon
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
     draft.rmsOnly = rmsOnly(note.rmsDetails, note.sections, [note.nextStep, ...(b.nextSteps || []).map((x) => `${x.text} ${x.who}`), ...(b.answers || []).map((a) => a.q)].join(" ")); // lines only in the full note: shown to check, so both copies say the same
@@ -2600,6 +2603,7 @@ routes["POST /api/draft/answer"] = async (r, b) => {
       i.safeguarding = "concern"; // the record and next time's Get ready carry it
     }
   }
+  if (b.key !== "safeguarding") { const f = b.key === "did" ? "summary" : field; (d.kept ??= []).push({ field: f, text, add: how === "add", was: String(i[f] ?? "").trim() }); }
   if (b.key === "did") i.summary = `${i.summary ?? ""} ${text}`.trim(); else i[field] = how === "add" && !String(i[field] ?? "").includes(text) ? `${i[field] ?? ""} ${text}`.trim() : how === "add" ? i[field] : text;
   const next = (old) => (how !== "add" ? text : String(old).includes(text) ? old : `${old} ${text}`); // the same answer twice is said once
   if (sec) sec.text = next(sec.text); else d.note.sections.push({ heading, text, source: "worker" });

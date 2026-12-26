@@ -5,12 +5,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MORE_FLOWS } from "./public/flows/index.js";
 import { takeAction, unsafe } from "./public/flows/kit.js";
+import { planDoc } from "./public/flows/safety-plan.js";
 
 const F = Object.fromEntries(MORE_FLOWS.map((f) => [f.id, f]));
 const IDS = ["warning-signs", "safety-plan", "staying-safer", "triggers", "body-map"];
 const SVC = [{ id: "m1", name: "Fictional Crisis Line", topics: ["mental"], phone: "" }, { id: "d1", name: "Fictional Recovery Hub", topics: ["drugs"] }, { id: "p1", name: "Fictional Walk-in Centre", topics: ["physical"] }, { id: "x", name: "Fictional Food Bank", topics: ["food"] }];
 const ctx = (extra = {}) => ({ save() {}, addAction() {}, esc: (s) => s, first: "Jordan", me: "Sam", services: SVC, ...extra });
-const fakeRoot = (vals) => ({ querySelector: (sel) => (sel.startsWith("#") && sel.slice(1) in vals ? { value: vals[sel.slice(1)] } : null) });
+const fakeRoot = (vals) => ({ querySelector: (sel) => { const id = sel.match(/^\[id="(.*)"\]$/)?.[1] ?? sel.slice(1); return id in vals ? { value: vals[id] } : null; } });
 const tap = (f, s, k, v = "", vals = {}, c = ctx()) => f.on(k, v, s, c, { value: v }, fakeRoot(vals));
 const texts = (f, s) => f.lines(s).map((l) => l.text).join("\n");
 const action = (s, c, id, kind, what) => takeAction({ querySelector: (sel) => sel === `[data-action="${id}"]` ? {
@@ -53,6 +54,10 @@ test("My warning signs: traffic lights in their words, safeguarding at red", () 
 
 test("My safety plan: six steps, crisis help only from the directory, content off the note unless they agree", () => {
   const f = F["safety-plan"], s = f.init();
+  // Their own words go in on every step, however the box is named (a real page throws on "#plan:signs-own").
+  { const own = f.init(); own.ok = "yes"; const root = { querySelector: (q) => { assert.match(q, /^\[id="plan:\w+-own"\]$/); return { value: "Third bit of toast" }; } };
+    for (const k of ["signs", "do", "places", "call", "space", "reasons"]) { assert.equal(f.on(`plan:${k}-add`, "", own, {}, null, root), "Added."); assert.deepEqual(own.plan[k], ["Third bit of toast"]); }
+    const doc = planDoc(own, [{ name: "Crisis line", phone: "0800 000" }]); assert.match(doc, /Third bit of toast/); assert.match(doc, /Crisis line: 0800 000/); assert.doesNotMatch(doc, /safety|suicid/i); }
   tap(f, s, "ok", "yes");
   let html = f.view(s, ctx());
   assert.match(html, /Valor's safeguarding procedure/); assert.match(html, /Don't score risk/);

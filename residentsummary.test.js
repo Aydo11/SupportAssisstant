@@ -49,6 +49,7 @@ test("only signed support sessions: no missed visit, welfare check, import or ma
   for (const extra of [{ title: "Missed visit", contact: "No Access" }, { supportType: "Welfare Check" }, { source: "RoomMatch" }]) assert.equal(residentSummary(alex(note(extra)), "n1", opts), null);
   assert.equal(residentSummary(alex(), "draft", opts), null);
   assert.deepEqual(lines(residentSummary(alex(note({ words: "Declined", wentWell: "" })), "n1", opts), "said"), []); // never a made-up quote
+  assert.equal(residentSummary({ ...alex(), booked: { date: "2026-12-15", time: "11:00" } }, "n1", opts).next, "2026-12-15"); // the visit that is booked, not a guess
   assert.equal(residentSummary(alex(), "n1", { ...opts, today: "2027-02-01" }).next, ""); // an old note does not promise a day gone by
   assert.equal(residentSummary(alex(note({ nextSteps: [{ text: "Next session", due: "2026-12-18", who: "Jo Bloggs" }] })), "n1", opts).next, "2026-12-18");
 });

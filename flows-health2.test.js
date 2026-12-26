@@ -8,7 +8,7 @@ import { takeAction, unsafe } from "./public/flows/kit.js";
 const F = Object.fromEntries(MORE_FLOWS.map((f) => [f.id, f]));
 const SVC = [{ id: "p1", name: "Fictional Oak Surgery", topics: ["physical"] }, { id: "x", name: "Fictional Food Bank", topics: ["food"] }];
 const ctx = (extra = {}) => ({ save() {}, addAction() {}, esc: (s) => s, first: "Jordan", me: "Sam", services: SVC, ...extra });
-const fakeRoot = (vals) => ({ querySelector: (sel) => (sel.startsWith("#") && sel.slice(1) in vals ? { value: vals[sel.slice(1)] } : null) });
+const fakeRoot = (vals) => ({ querySelector: (sel) => { const id = sel.match(/^\[id="(.*)"\]$/)?.[1] ?? sel.slice(1); return id in vals ? { value: vals[id] } : null; } });
 const tap = (f, s, k, v = "", vals = {}, c = ctx()) => f.on(k, v, s, c, { value: v }, fakeRoot(vals));
 const texts = (f, s) => f.lines(s).map((l) => l.text);
 const action = (s, c, id, kind, what) => takeAction({ querySelector: (sel) => sel === `[data-action="${id}"]` ? {

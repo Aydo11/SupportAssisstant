@@ -218,6 +218,11 @@ test("server: answering a worry never changes the resident's words, and 'not a c
   }
   const did = (await call("jo.bloggs", "/api/draft/answer", { id: "robin", key: "did", text: "We also filled in the housing payment form." })).json;
   for (const k of ["rmsDetails", "crmSummary"]) assert.match(did.note[k], /housing payment form/, k);
+  // Written again from the page, which holds neither answer: both stay. A newer result typed on the page wins.
+  await call("jo.bloggs", "/api/draft/answer", { id: "robin", key: "outcome", text: "The council agreed four pounds a week." });
+  const again = (await call("jo.bloggs", "/api/write", { ...body })).json;
+  assert.match(again.input.summary, /housing payment form/); assert.equal(again.input.outcome, "The council agreed four pounds a week.");
+  assert.equal((await call("jo.bloggs", "/api/write", { ...body, outcome: "Plan refused" })).json.input.outcome, "Plan refused");
 });
 
 test("server: \"Yes, I'm worried\" in the write-up tells the manager once, like the Worried? button", async () => {

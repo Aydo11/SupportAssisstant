@@ -209,6 +209,12 @@ export const schemas = {
   COUNCILLINES: z.object({ lines: z.array(z.object({ n: z.number(), name: z.string(), dob: z.string(), ref: z.string(), address: z.string() })) }),
 };
 
+// A worry was raised on this visit: whatever the AI says, nothing is called better and no risk score is suggested lower that day.
+export const holdLower = (a, note) => (note?.safeguarding !== "concern" || !a?.result ? a : { ...a, result: { ...a.result,
+  concerns: a.result.concerns?.length ? a.result.concerns : [{ text: "A worry was raised on this visit.", source: "Note: Safeguarding" }],
+  worked: (a.result.worked ?? []).map((x) => (x.moved === "better" ? { ...x, moved: "unclear" } : x)),
+  journey: (a.result.journey ?? []).map((x) => (x.suggested < x.now ? { ...x, suggested: x.now, why: "A worry was raised on this visit, so a lower score is not suggested. Talk to your manager first." } : x)) } });
+
 // After signing: never throws, so a failed analysis can never block or undo the signed note.
 export async function analyse(context, askFn = ask) {
   const meta = { at: new Date().toISOString(), by: "AI", model: MOCK ? "demo mock" : modelFor("ANALYSE") };

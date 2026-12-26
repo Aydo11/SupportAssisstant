@@ -51,6 +51,16 @@ test("demo long RMS note passes the code checks and keeps the outcome structure"
   assert.ok(note.rmsDetails.split("\n\n").length >= 4);
 });
 
+test("no lower risk score or 'better' is suggested for a visit where a worry was raised", async () => {
+  const { holdLower } = await import("./ai.js");
+  const a = { by: "AI", result: { worked: [{ area: "Mental health", moved: "better" }], journey: [{ risk: "Mental health", now: 8, suggested: 7, why: "x" }, { risk: "Money", now: 5, suggested: 6, why: "y" }] } };
+  assert.equal(holdLower(a, { safeguarding: "none" }), a);
+  const h = holdLower(a, { safeguarding: "concern" }).result;
+  assert.deepEqual([h.worked[0].moved, h.journey[0].suggested, h.journey[1].suggested], ["unclear", 8, 6]);
+  assert.match(h.concerns[0].text, /worry was raised/);
+  assert.equal(holdLower({ failed: true }, { safeguarding: "concern" }).failed, true);
+});
+
 test("demo WRITE suggests next steps only from this session's words, with dates marked to confirm", async () => {
   const { checkSuggestions } = await import("./public/timeline.js");
   const ctx = `RESIDENT: Alex Sample\nSESSION: 30 minutes, In person. Worker: Priya Shah.\nRESIDENT'S OWN WORDS (quote exactly): "I feel calmer about rent"\nWHAT CAME OUT OF IT (worker): Budget sheet agreed\nPROOF SAVED: none`;

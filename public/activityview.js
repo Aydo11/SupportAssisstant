@@ -71,7 +71,7 @@ export function openActivity(host, ctx) {
   const dlg = document.createElement("dialog");
   dlg.className = "act"; dlg.dataset.nokeep = ""; dlg.setAttribute("aria-labelledby", "act-h");
   host.append(dlg);
-  const svcs = () => (ctx.services ?? []).filter((s) => s?.name);
+  const svcs = () => (ctx.services ?? []).filter((s) => s?.name && (!s.topics || s.topics.includes("drugs"))); // the recovery page; other topics pick their own
   const D = (k) => stateOf(A, k);
   const by = () => A.by || "tenant";
   let flash = [], enter = false, adding = null; // what just changed (highlighted once), the topic just opened, the action editor's draft

@@ -3,7 +3,7 @@
 // summary. Every tap goes into the session draft (saved.store(): this phone at once, the server soon after, kept on the
 // phone with no signal), so a refresh, a closed app or lost signal loses nothing. Rules: live.js.
 import { liveSteps, liveTasks, taskOut, undone, outcomeOk, asksLeft, FOCUS_ASK, stepWords, workerLed, OUTCOME, STEP_RESULTS, resultLabel, minutes, writeUpFill, splitQuote, keepTypedStep, liveRecap, TRANSCRIPT_HEAD } from "/live.js";
-import { SAFETY, topicOf } from "/guide.js";
+import { SAFETY, TOPICS, topicOf } from "/guide.js";
 import { icon } from "/shell.js";
 import { visitLine, VISIT_PLAN } from "/visitline.js";
 import { serviceBody, personCard } from "/guideview.js";
@@ -579,8 +579,8 @@ export function livePage(app, ctx) {
   const refocus = (q) => { const e = $(q); (e?.offsetParent ? e : $("#sn-help") ?? $("#lv-h"))?.focus(); }; // a button inside closed Help can't take the focus
   const actHere = (t) => t.kind === "step" && (t.focus || stageOf(t) === "focus"); // on today's focus, whichever step the guide made it
   const openAct = async (flow) => {
-    if (!dirSvcs) { try { dirSvcs = pickServices((await api("/api/services")).services ?? [], "drugs", "Birmingham", 5); } catch { dirSvcs = []; } } // no signal: the guide's own picks
-    const services = [...(g?.services ?? []).filter((s) => !s.topics || s.topics.includes("drugs")), ...dirSvcs].filter((s, i, all) => all.findIndex((x) => x.id === s.id) === i);
+    if (!dirSvcs) { try { const all = (await api("/api/services")).services ?? []; dirSvcs = TOPICS.flatMap((x) => pickServices(all, x.id, "Birmingham", 5)); } catch { dirSvcs = []; } } // no signal: the guide's own picks
+    const services = [...(g?.services ?? []), ...dirSvcs].filter((s, i, all) => all.findIndex((x) => x.id === s.id) === i);
     voice.dock(openActivity(root, { L, saved, first, me, r, toast, services, flow, onClose: () => { voice.dock(null); if (!L.end) { drawTask(false); refocus(flow ? `[data-tool-flow="${flow}"]` : "[data-act-open]"); } } })); };
   // Watch and try (watchview.js): after the clip, the matching real task on the shared activity screen (or its sheet).
   const watch = (id) => openWatch(root, { L, saved, first, list: vids, id, toast,

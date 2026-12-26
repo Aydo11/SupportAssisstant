@@ -560,7 +560,7 @@ async function visit(id, noteId) {
   if (kind === "support") sec("how", "How it went", `${s.outcomeStatus ? `<div><span class="pill ${s.outcome === "Outcome achieved" ? "GREEN" : s.outcome === "Talk only" ? "AMBER" : "soft"}">${esc(s.outcome)}</span></div>` : ""}${f.outcome ? `<p><b>Outcome:</b> ${esc(f.outcome)}</p>` : `<p class="muted">No outcome written.</p>`}${f.changed.replace(/\S+ said:\s*["“][^]*$/, "").trim() ? para(f.changed.replace(/\S+ said:\s*["“][^]*$/, "")) : ""}${f.barriers && !/^none/i.test(f.barriers) ? `<p><b>What got in the way:</b> ${esc(f.barriers)}</p>` : ""}`);
   else if (f.outcome) sec("how", "What came out of it", para(f.outcome));
   // Their words, quoted exactly
-  const words = [...new Set([...s.words.map((x) => x.replace(/^["“]|["”]$/g, "")), ...(w.words ? [w.words] : [])])];
+  const words = [...new Set([...s.words.map((x) => x.replace(/^["“]+|["”]+$/g, "")), ...(w.words ? [w.words] : [])])];
   sec("said", `What ${esc(name)} said`, words.length ? `${words.map((x) => `<blockquote class="quote"><p>“${esc(x)}”</p><footer>${esc(name)}</footer></blockquote>`).join("")}<div class="muted">Word for word, as written in the note.</div>${s.wordsTranslation ? `<p><b>Translation:</b> ${esc(s.wordsTranslation)}</p>` : ""}` : s.ownWords ? `<p><b>In the worker's words, not a quote:</b> ${esc(s.ownWords)}</p>` : "");
   sec("checkin", "Check-in answers", s.checkIn?.length ? `${dl(s.checkIn.map((x) => [esc(x.q), esc(x.a)]))}<div class="muted">As typed on the day.</div>` : "");
   // How they seemed and their home (the welfare taps too)
