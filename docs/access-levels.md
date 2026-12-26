@@ -55,6 +55,7 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | Move out / move back in | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | RSL governance | ❌ | ❌ | ❌ | reply to RSL requests for their organisation | ✅ | 👁 |
 | Assistant: page help ("What do I do here?", "How do I…?", "Why can't I sign?") | ✅ own tenants | ✅ team | ✅ all | 👁 how to use their own pages only, no resident details | 👁 how to use their own pages only, no resident details | ✅ |
+| Session activities, and safeguarding guidance and contacts (Settings) | 👁 | ✅ | 👁 | ❌ | ❌ | ✅ |
 | Settings (own password, own photo, theme) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Exports and PDFs of a file | ✅ | ✅ | ✅ | ❌ | ❌ (Governance CSV is anonymised) | ✅ |
 | Search | ✅ | ✅ | ✅ | names and figures only, no note text | counts and initials only | ✅ |

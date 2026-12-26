@@ -1779,6 +1779,15 @@ input[type=file]:not(.drop input)::file-selector-button:hover{filter:brightness(
 .gd-fold>summary h2{margin:0}
 .gd-safe .brief{padding-left:18px}
 .svc-links{gap:8px;flex-wrap:wrap;margin:6px 0}
+/* Safeguarding guidance and session activities (sessionlib.js, sessionlibview.js) */
+.sl-guide{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}.sl-guide a:not(.btn){display:inline-flex;align-items:center}.sl-guide .alert a[href="tel:999"]:not(.btn),.sl-guide a:not(.btn){min-height:50px}
+.sl-warn{border:1px solid var(--amber-line);border-radius:10px;padding:12px 14px;background:var(--amber-soft);color:var(--amber-ink)}
+.sl-who{list-style:none;margin:0;padding:0;display:grid}.sl-who li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 0;border-top:1px solid var(--line)}.sl-who li:first-child{border-top:0;padding-top:0}
+.sl-text{white-space:pre-line}
+.sl-card{margin:0;display:grid;gap:2px}.sl-card dt{font-weight:600;margin-top:10px}.sl-card dd{margin:0}.sl-card ul{margin:0;padding-left:20px}
+.sl-row{overflow-wrap:anywhere}.sl-row .pill{white-space:normal}.rc-settings .rc-side li>.sl-row{padding:4px 16px;gap:0}.rc-settings .rc-side li>.sl-row[open]{padding-bottom:16px}.rc-settings .rc-side li>.sl-row>summary{margin:0}.sl-row>.sl-form{margin-top:12px}.sl-sum{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;flex:1;min-width:0}
+.sl-form fieldset{border:1px solid var(--line);border-radius:10px;padding:12px}.sl-form textarea{field-sizing:content}.sl-form [aria-invalid]{border-color:var(--red)}
+:is(.sl-guide,#guidance-card,#acts-card) :is(.btn,summary){min-height:50px} /* phones draw the page at .88: 50px is 44px there */
 .sv-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
 .sv-name{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .gd-why{font-size:.92em;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--c-sky,var(--brand)) 8%,var(--card))}

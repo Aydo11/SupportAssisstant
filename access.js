@@ -25,6 +25,7 @@ export const ROUTE_ROLES = {
   "POST /api/account": ["admin"], "POST /api/staff": ["admin"], "GET /api/settings": ALL, "POST /api/settings": ["admin"], "GET /api/ai-costs": ["admin"],
   "GET /api/services": READERS, "POST /api/services": LEADS, // Settings → Services: managers (and the auditor, who has their rights) and admins; imports admins only (server.js)
   "GET /api/support-links": [...ALL, "tenant"], "POST /api/support-links": LEADS, // the tenants' "Get support" page: anyone reads it, signed in or not (auth.js OPEN); changed by the people who change Services
+  "GET /api/session-help": READERS, "POST /api/session-help": ["manager", "admin"], // activity cards and safeguarding guidance (public/sessionlib.js): workers and the auditor read, managers and admins change
   "GET /api/staff": LEADS, "POST /api/assign": LEADS,
   "GET /api/staff/profile": ALL, // their own profile; managers their team; admins and auditors anyone (checked in server.js)
   "GET /api/residents": ALL, "GET /api/pickup": ["worker"], // filtered: the RSL gets an empty list
