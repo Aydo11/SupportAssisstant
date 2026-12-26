@@ -9,13 +9,17 @@
 import { MORE_FLOWS } from "./flows/index.js";
 import { artFor } from "./art.js";
 import { MAX_NEXT } from "./timeline.js";
+import * as payday from "./flows/payday.js";
+import * as jobMatch from "./flows/job-match.js";
+// The game inside a built-in topic: Make it to payday (money) and Find my match (jobs). activityview.js draws them.
+export const GAMES = { budget: payday, job: jobMatch };
 
 // ---------- The flows ----------
 import { PRACTICE } from "./flows/practice.js";
 export { PRACTICE };
 export const FLOWS = {
-  budget: { title: "Sort out my money", short: "Budget", card: { art: artFor("budget"), line: "Put your money on a board and see what's left" }, words: /money|debt|budget|bill|rent|arrear|benefit|universal credit/i },
-  job: { title: "Look for a job", short: "Job search", card: { art: artFor("job"), line: "Compare real jobs side by side and pick the ones to try" }, words: /\bjobs?\b|work|employ|cv|interview|training|volunteer/i },
+  budget: { title: "Sort out my money", short: "Budget", card: { art: artFor("budget"), line: "Play Make it to payday, or put your money on a board" }, words: /money|debt|budget|bill|rent|arrear|benefit|universal credit/i },
+  job: { title: "Look for a job", short: "Job search", card: { art: artFor("job"), line: "Play Find my match, then get ready to apply" }, words: /\bjobs?\b|work|employ|cv|interview|training|volunteer/i },
   drugs: { title: "Drug use and recovery", short: "Recovery check-in", card: { art: artFor("drugs"), line: "Get ready for an appointment or a call, and take your plan away" }, words: /drug|substance|recovery|cannabis|heroin|crack|cocaine|spice|cgl/i, private: true, discreet: "A private check-in" },
   alcohol: { title: "Alcohol", short: "Alcohol plan", card: { art: artFor("alcohol"), line: "Plan the days that are harder" }, words: /alcohol|drink/i, private: true, discreet: "A private plan" },
   // Practice flows opened after a Watch and try clip (public/flows/), not on the Choose list.
@@ -150,6 +154,7 @@ function flowLines(act, k, first, me) {
   const d = act.data?.[k] ?? {}, out = [], f = FLOWS[k];
   if (f?.lines) return (f.lines(act.data?.[k] ?? f.init?.() ?? {}, { first, me }) ?? []).filter((l) => String(l?.text ?? "").trim())
     .map((l) => ({ text: l.text, back: l.text, them: l.who === "tenant", sec: k, sens: !!f.private, ref: l.ref, status: l.status }));
+  if (GAMES[k]) out.push(...GAMES[k].lines(d, { first }).map((l) => ({ sec: k, ref: "act-game", ...l })));
   if (k === "budget") {
     const t = budgetTotals(d), per = d.per === "week" ? "a week" : "a month";
     if (!(d.income ?? []).length && !(d.spend ?? []).length) return out;
@@ -261,8 +266,8 @@ export const hasWork = (act = {}, k) => flowLines(act, k, "", "").length > 0 || 
 // ---------- Actions the tenant already wrote in the activity, to review and add to What we agreed ----------
 // { key, text, owner, due, kind, at (the entry's id), added (the card already made from it, by key or words: never added twice) }
 export const NEXT_STEPS = { apply: "Apply", hours: "Ask about the hours", journey: "Check the journey", cv: "Get my CV ready" };
-const NEXT_TEXT = { apply: (v) => `Apply for ${v.title}`, hours: (v) => `Ask ${v.employer || "them"} about the hours for ${v.title}`, journey: (v) => `Check the journey to ${v.employer || v.title}`, cv: (v) => `Get my CV ready for ${v.title}` };
-export function suggested(act = {}, k = act.flow) {
+const { NEXT_TEXT } = jobMatch;
+export function suggested(act = {}, k = act.flow, me = "") {
   const d = act.data?.[k] ?? {}, out = [];
   if (k === "budget") for (const x of [...(d.income ?? []), ...(d.spend ?? [])].filter((y) => y.check || !Number.isInteger(y.p))) out.push({ key: `check-${x.id}`, text: `Check the amount for ${x.label}`, owner: "tenant", at: `amt-${x.id}` });
   if (k === "job") for (const v of (d.vacancies ?? []).filter((y) => y.title && y.state === "short" && NEXT_TEXT[y.next]))
@@ -273,6 +278,7 @@ export function suggested(act = {}, k = act.flow) {
     if (tp.to) out.push({ key: "talk", text: `Talk to ${tp.to}`, owner: "tenant", kind: "contact", at: "tp-to" });
     if (String(p.what ?? "").trim()) out.push({ key: "plan", text: String(p.what).trim(), owner: "tenant", due: p.date ?? "", at: "pl-what" });
   }
+  if (GAMES[k]) out.push(...GAMES[k].suggestions(d, me).filter((x) => !out.some((y) => y.text === x.text))); // the same step picked in the tool and in the game is offered once
   return out.map((x) => ({ ...x, added: (act.cards ?? []).find((c) => c.flow === k && c.from === x.key) ?? sameCard(act, k, x.text) }));
 }
 
@@ -280,10 +286,11 @@ export function suggested(act = {}, k = act.flow) {
 export function nextUp(act = {}, k = act.flow) {
   const f = FLOWS[k], d = act.data?.[k] ?? {}, mine = (act.cards ?? []).filter((c) => c.flow === k);
   if (f?.nextUp) return f.nextUp(act.data?.[k] ?? f.init?.() ?? {}) || "";
+  if (GAMES[k] && GAMES[k].at(d) !== "board") return GAMES[k].nextUp(d);
   if (k === "budget") { const t = budgetTotals(d);
     return !(d.income ?? []).length ? "Add the money that comes in" : !(d.spend ?? []).length ? "Add the bills and spending"
       : t.toCheck.length ? `Check the amount for ${t.toCheck[0]}` : t.left < 0 ? `Find ${money(-t.left)} to move or cut` : !billsByDay(d).length ? "Add the days the bills go out" : mine.length ? "Read it back together" : "Agree one thing to do this week"; }
-  if (k === "job") { const vs = (d.vacancies ?? []).filter((v) => v.title), sh = vs.filter((v) => v.state === "short"), noNext = sh.find((v) => !v.next);
+  if (k === "job") { const vs = (d.vacancies ?? []).filter((v) => v.title), sh = vs.filter((v) => v.state === "short"), noNext = sh.find((v) => !v.next && !v.steps?.length && !v.later?.length);
     return !vs.length ? "Add a job advert you like" : !vs.some((v) => v.state) ? "Shortlist or rule out each job" : !sh.length ? "Add another job advert"
       : noNext ? `Choose a next step for ${noNext.title}` : !mine.length ? "Add the next step to What we agreed" : "Read it back together"; }
   if (k === "drugs" || k === "alcohol") { const ap = d.appt ?? {}, tp = d.talk ?? {}, help = d.help ?? [];
@@ -315,8 +322,10 @@ export function takeaway(act = {}, first = "", me = "") {
       out.push({ k, title: `My budget (per ${per})`, rows: [...(d.income ?? []).map((x) => [`In: ${x.label}`, Number.isInteger(x.p) ? money(x.p) : "To check"]),
         ...(d.spend ?? []).map((x) => [`Out: ${x.label}${x.day ? ` (day ${x.day})` : ""}`, Number.isInteger(x.p) ? money(x.p) : "To check"]), [t.left < 0 ? "Short by" : "Left", money(Math.abs(t.left))]] });
     }
+    const plan = k === "budget" && payday.takeaway(d);
+    if (plan) out.push({ k, ...plan });
     if (k === "job") { const sh = (d.vacancies ?? []).filter((v) => v.title && v.state === "short");
-      if (sh.length) out.push({ k, title: "My job shortlist", rows: sh.map((v) => [v.title, [v.employer, v.hours, v.travel, v.next && `Next: ${NEXT_STEPS[v.next].toLowerCase()}`].filter(Boolean).join(" · ")]) }); }
+      if (sh.length) out.push({ k, title: "My job shortlist", rows: sh.map((v) => [v.title, [v.employer, v.hours, v.travel, v.next && `Next: ${NEXT_STEPS[v.next].toLowerCase()}`, v.steps?.length && `Ready: ${jobMatch.STEPS.filter(([s]) => v.steps.includes(s)).map(([, w]) => w).join(", ")}`].filter(Boolean).join(" · ")]) }); }
   }
   const next = (act.cards ?? []).filter((c) => isOpen(c) && (!c.private || c.shareOk) && show(c.flow));
   if (next.length) out.push({ k: "next", title: "What I'll do next", rows: next.map((c) => [name(c.owner, "Me", me), `${c.text}${c.due ? `, by ${ukDay(c.due)}` : ""}`]) });
