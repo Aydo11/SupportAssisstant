@@ -2248,7 +2248,10 @@ async function session(id, step = "") {
     $(`[data-ns-del="${i}"]`).onclick = () => { for (const f of ["n", "w", "d"]) { $(`#${f}${i}`).value = ""; fire($(`#${f}${i}`)); } app.querySelectorAll(`[name="i${i}"], [name="z${i}"]`).forEach((t) => (t.checked = false)); saved[`i${i}`] = saved[`z${i}`] = ""; saved.store(); row(i).hidden = true; drawIdeas(); drawLeft(); };
   });
   drawIdeas();
-  app.querySelectorAll("[data-scr]").forEach((w) => { w.addEventListener("input", drawLeft); w.addEventListener("change", drawLeft); w.addEventListener("click", (e) => e.target.closest("[data-chip],.dp-chip") && setTimeout(drawLeft)); }); // on the screens, so they go when the page changes
+  // Leaving a box by pressing a button: the finished part folds away after the press, not during it, or the button moves and the tap is lost.
+  // shortcut: 300 ms, wait for the pointer to lift if slow presses still miss.
+  const drawSoon = () => setTimeout(() => sec("did")?.isConnected && drawLeft(), 300);
+  app.querySelectorAll("[data-scr]").forEach((w) => { w.addEventListener("input", drawLeft); w.addEventListener("change", drawSoon); w.addEventListener("click", (e) => e.target.closest("[data-chip],.dp-chip") && setTimeout(drawLeft)); }); // on the screens, so they go when the page changes
   $("#wu-others").innerHTML = othersHtml(saved.others, first); wireOthers($("#wu-others"), saved, first);
   $("#cancel-form").onsubmit = async (e) => {
     e.preventDefault();
