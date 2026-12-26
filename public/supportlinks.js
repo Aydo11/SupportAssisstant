@@ -130,15 +130,17 @@ export const digits = (p) => String(p).replace(/[^\d+]/g, "");
 export const niceDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 // Copy: the browser's clipboard, else the older way (plain http, or permission refused), else the link in a box to copy by hand.
 // say: puts words in the page's live message. The button's visible words are in its [data-l] part.
+let copied = null; // "Copied" stays until the next copy: no timer to beat
 export async function copyLink(btn, url, say = () => {}) {
   const box = Object.assign(document.createElement("input"), { value: url, readOnly: true, className: "copy-box" }), l = btn.querySelector("[data-l]");
   box.setAttribute("aria-label", "The link, to copy by hand");
+  if (copied) copied.textContent = "Copy link";
+  copied = null;
   try { await navigator.clipboard.writeText(url); }
   catch {
     btn.parentElement.querySelector(".copy-box")?.remove(); btn.after(box); box.select();
     if (!document.execCommand("copy")) return say("Copy did not work. The link is in the box, so you can copy it from there.");
     box.remove(); btn.focus();
   }
-  l.textContent = "Copied"; say("Copied the link.");
-  setTimeout(() => (l.textContent = "Copy link"), 2500);
+  l.textContent = "Copied"; copied = l; say("Copied the link.");
 }
