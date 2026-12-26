@@ -144,7 +144,7 @@ test("the tree grows only from signed achievements, never from the number of ses
   // More achievements: every old part stays exactly where it was (positions are fixed by number).
   const more = treeParts(person([...notes, note("n5", "2026-12-01", { stepResults: [said("alone", "Ring the GP")] })]));
   assert.equal(more.leaves.length, 2);
-  const leaves = (svg) => [...svg.matchAll(/<g transform="(translate[^"]+)"><path class="gt-leaf"/g)].map((m) => m[1]);
+  const leaves = (svg) => [...svg.matchAll(/<g transform="(translate[^"]+)"><g class="gt-leaf"/g)].map((m) => m[1]);
   assert.deepEqual(leaves(treeSvg(more)).slice(0, 1), leaves(treeSvg(before)));
   // New since last seen grows in; already seen does not.
   assert.equal((treeSvg(more, { seen: { leaves: 1, branches: 1 } }).match(/data-new/g) ?? []).length, 1);

@@ -1,14 +1,14 @@
-// The growth tree: the resident's own picture of their progress, drawn as SVG from treeParts() (outcomes.js).
+// The growth tree: the resident's own picture of their progress, put together from treeParts() (outcomes.js).
 // Every part sits at a place fixed by its number, so a new leaf never moves an old one and nothing is ever taken away.
 // leaves: steps they did alone. branches: outcomes reached. flowers: milestone awards given (each with its signed note).
 // Parts new since the tree was last shown to them grow in once (Web Animations API), and not at all with reduced motion.
 import { treeParts, treeOn } from "./outcomes.js";
+import { ART } from "./treeart.js"; // tree.webp: the parts, modelled in Blender (art/tree.py)
 import { streaksOn, streakLines, milestones, goalsReached, goalsTicked, nextStep } from "./growthplus.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ukDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const r1 = (x) => Math.round(x * 10) / 10;
-const LEAF = ["#5c8a68", "#76a07c", "#4a7757", "#8db38a", "#679670"];
 const BARK = "#6e5a47";
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -32,25 +32,36 @@ const flowerAt = (k) => { const a = k * 2.39996 + 1.3, rad = 34 + 20 * Math.sqrt
 // Blossom j: pale five-petal flowers scattered through the crown, eight for each support plan goal reached.
 const blossomAt = (j) => { const a = j * 2.39996 + 0.6, rad = 22 + 13 * Math.sqrt(j); return [r1(200 + Math.cos(a) * Math.min(rad, 120) * 1.2), r1(136 + Math.sin(a) * Math.min(rad, 120) * 0.66)]; };
 // Milestone marker k: a small stone on the ground, numbered left to right in the order they happened, around the trunk.
-const markAt = (k) => [k < 4 ? 92 + k * 24 : 236 + (k - 4) * 24, 334];
-// The soft crown behind the leaves fills out as the total grows (counts only ever go up, so it never gets smaller).
-const CROWN = [[-74, 14, 54], [74, 14, 54], [0, -38, 64], [-40, -18, 56], [40, -18, 56], [0, 22, 52]];
+const markAt = (k) => [k < 4 ? 32 + k * 29 : 281 + (k - 4) * 26, 335];
+// One modelled part, drawn at its place. Leaves and flowers are a strip of frames, closed to open: the last frame shows.
+function part([x, y, w, h, px, py], frames = 1) {
+  const W = w * ART.k, H = h * ART.k;
+  return `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="${r1(px + (frames - 1) * W)} ${py} ${r1(W)} ${r1(H)}"><image${frames > 1 ? ` class="gt-strip" data-w="${r1(W)}"` : ""} href="/tree.webp" width="${ART.size[0]}" height="${ART.size[1]}"/></svg>`;
+}
+// The twig each leaf sits on: from the nearest place on the trunk or an earlier leaf, so later leaves never change it.
+function twigs(n) {
+  const from = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ x: 200, y: 112 + i * 20 })), out = [];
+  for (let j = 0; j < n; j++) {
+    const p = leafAt(j), near = from.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a));
+    out.push({ ...p, from: near, way: ((Math.round(Math.atan2(near.y - p.y + 6, p.x - near.x) / DEG / 45) + (j % 3) - 1) % 8 + 8) % 8 }); from.push(p);
+  }
+  return out;
+}
 
 // seen: { leaves, branches, flowers, blossoms } already shown to them (parts after these are new). null: nothing is new.
 // blossoms: support plan goals reached. marks: milestones, drawn as numbered stones (the words are beside the tree).
 export function treeSvg(parts, { seen = null, label = "Tree", blossoms = 0, marks = [] } = {}) {
   const isNew = (k, i) => seen && i >= (Number(seen[k]) || 0) ? ' data-new="1"' : "";
-  const { leaves, branches, flowers } = parts, size = r1(Math.min(1, 0.36 + 0.03 * (leaves.length + branches.length + flowers.length)));
+  const { leaves, branches, flowers } = parts, on = twigs(leaves.length), at = ([x, y], inner) => `<g transform="translate(${x} ${y})">${inner}</g>`;
   return `<svg class="gt-svg" viewBox="0 0 400 360" role="img" aria-label="${esc(label)}" focusable="false">
-  <ellipse cx="200" cy="344" rx="150" ry="12" fill="#b9ad92" opacity=".45"/>
-  <g transform="translate(200 140) scale(${size})" fill="#9cc29a" opacity=".22">${CROWN.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join("")}</g>
-  ${blossoms ? `<g transform="translate(200 140) scale(${size})" fill="#f2c9d0" opacity=".28">${CROWN.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r - 8}"/>`).join("")}</g>` : ""}
-  <path d="M185 346 C192 286 194 214 197 136 Q199 118 200 108 Q201 118 203 136 C206 214 208 286 215 346 Z" fill="${BARK}"/>
-  ${branches.map((_, k) => { const b = branchAt(k); return `<path class="gt-branch" d="${b.d}" stroke="${BARK}" stroke-width="${b.w}" fill="none" stroke-linecap="round" pathLength="1"${isNew("branches", k)}/>`; }).join("")}
-  ${leaves.map((_, j) => { const p = leafAt(j); return `<g transform="translate(${p.x} ${p.y}) rotate(${p.turn})"><path class="gt-leaf" d="M0 0 C6 -9 19 -9 26 0 C19 9 6 9 0 0 Z" fill="${LEAF[j % LEAF.length]}"${isNew("leaves", j)}/></g>`; }).join("")}
-  ${flowers.map((_, k) => { const [x, y] = flowerAt(k); return `<g transform="translate(${x} ${y})"><g class="gt-flower"${isNew("flowers", k)}>${[0, 72, 144, 216, 288].map((d) => `<circle cx="${r1(Math.cos(d * DEG) * 7)}" cy="${r1(Math.sin(d * DEG) * 7)}" r="6" fill="#e0a07e"/>`).join("")}<circle r="4" fill="#f2d27c"/></g></g>`; }).join("")}
-  ${Array.from({ length: Math.min(blossoms, 8) * 8 }, (_, j) => { const [x, y] = blossomAt(j); return `<g transform="translate(${x} ${y})"><g class="gt-blossom"${isNew("blossoms", Math.floor(j / 8))}>${[0, 72, 144, 216, 288].map((d) => `<circle cx="${r1(Math.cos(d * DEG) * 4.4)}" cy="${r1(Math.sin(d * DEG) * 4.4)}" r="4" fill="#f6e3e6"/>`).join("")}<circle r="2.2" fill="#d9a3ad"/></g></g>`; }).join("")}
-  ${marks.slice(0, 9).map((m, k) => { const [x, y] = markAt(k); return `<g class="gt-mark" transform="translate(${x} ${y})"><title>${esc(m.text)}</title><ellipse rx="10" ry="8" fill="#e9e2cf" stroke="${BARK}" stroke-width="1.2"/><text y="4" text-anchor="middle" font-size="10" font-weight="700" fill="${BARK}">${k + 1}</text></g>`; }).join("")}
+  <ellipse cx="200" cy="345" rx="66" ry="8" opacity=".2"/>
+  ${branches.map((_, k) => { const b = branchAt(k), art = ART.limb[k]; return `<g class="gt-branch" data-at="200 ${b.d.split(" ")[1]}"${isNew("branches", k)}>${art ? part(art) : `<path d="${b.d}" stroke="${BARK}" stroke-width="${b.w}" fill="none" stroke-linecap="round"/>`}</g>`; }).join("")}
+  ${part(ART.base[0])}
+  ${on.map((p, j) => `<path class="gt-twig" d="M${p.from.x} ${p.from.y} Q${r1((p.from.x + p.x) / 2)} ${r1((p.from.y + p.y) / 2 + 4)} ${p.x} ${p.y}" stroke="${BARK}" stroke-width="1.8" fill="none" stroke-linecap="round"${isNew("leaves", j) ? ' data-in="1"' : ""}/>`).join("")}
+  ${on.map((p, j) => at([p.x, p.y], `<g class="gt-leaf"${isNew("leaves", j)}>${part(ART.leaf[p.way], ART.frames)}</g>`)).join("")}
+  ${Array.from({ length: Math.min(blossoms, 8) * 8 }, (_, j) => at(blossomAt(j), `<g class="gt-blossom"${isNew("blossoms", Math.floor(j / 8))}>${part(ART.blossom[0], ART.frames)}</g>`)).join("")}
+  ${flowers.map((_, k) => at(flowerAt(k), `<g class="gt-flower"${isNew("flowers", k)}>${part(ART.flower[0], ART.frames)}</g>`)).join("")}
+  ${marks.slice(0, 9).map((m, k) => { const [x, y] = markAt(k); return `<g class="gt-mark" transform="translate(${x} ${y})"><title>${esc(m.text)}</title>${part(ART.stone[0])}<text y="4" text-anchor="middle" font-size="11" font-weight="700" fill="#3b2f25">${k + 1}</text></g>`; }).join("")}
 </svg>`;
 }
 
@@ -72,15 +83,18 @@ export function treeHtml(parts, { who = "Your", first = "", seen = null, noteHre
     ${markList || (flowers.length ? `<ul class="gt-awards">${[...flowers].reverse().map((f) => `<li>${esc(f.text)} <span class="muted">${noteHref ? `<a href="${esc(noteHref(f.noteId))}">${esc(ukDay(f.date))}</a>` : esc(ukDay(f.date))}</span></li>`).join("")}</ul>` : "")}`}</figcaption></figure>`;
 }
 
-// Grow the new parts in, once: branches draw out, then leaves and flowers open. Nothing moves with reduced motion.
+// Grow the new parts in, once: branches reach out, then twigs, leaves and flowers open. Nothing moves with reduced motion.
 export function growIn(root) {
   if (!root || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const ease = "cubic-bezier(.2,.7,.2,1)";
   let t = 150;
-  root.querySelectorAll(".gt-branch[data-new]").forEach((el) => { el.style.strokeDasharray = "1"; el.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 900, delay: t, easing: ease, fill: "backwards" }); t += 180; });
+  root.querySelectorAll(".gt-branch[data-new]").forEach((el) => { el.style.transformOrigin = el.dataset.at.replace(/([\d.]+)/g, "$1px"); el.animate([{ transform: "scale(.05)", opacity: 0 }, { opacity: 1, offset: 0.2 }, { transform: "scale(1)", opacity: 1 }], { duration: 1100, delay: t, easing: ease, fill: "backwards" }); t += 180; });
+  const twigsNew = root.querySelectorAll(".gt-twig[data-in]");
   root.querySelectorAll(".gt-leaf[data-new], .gt-flower[data-new], .gt-blossom[data-new]").forEach((el, i) => {
-    el.style.transformOrigin = "0 0";
-    el.animate([{ transform: "scale(0)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: 700, delay: t + Math.min(i, 14) * 110, easing: ease, fill: "backwards" });
+    const delay = t + Math.min(i, 14) * 110, strip = el.querySelector(".gt-strip"), w = Number(strip.dataset.w), n = ART.frames - 1;
+    twigsNew[i]?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, delay: Math.max(0, delay - 150), fill: "backwards" });
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, delay, fill: "backwards" });
+    strip.animate([{ transform: `translateX(${n * w}px)` }, { transform: "translateX(0)" }], { duration: 900, delay, easing: `steps(${n})`, fill: "backwards" });
   });
 }
 // The counts to save as "seen" once the tree has been shown to them.
