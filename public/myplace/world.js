@@ -245,7 +245,7 @@ export function openWorld(root, host) {
   let made = "", marks = {};
   function placeThings() {
     if (made !== at) { made = at; marks = {}; box.replaceChildren(...Object.entries(things()).map(([id, t]) => { const b = document.createElement("button"); b.type = "button"; b.className = "wd-thing"; b.dataset.id = id; b.innerHTML = '<span class="wd-tag"><b></b><small></small></span>'; marks[id] = { b, tag: b.firstChild, t, w: 0 }; return b; })); }
-    for (const [id, m] of Object.entries(marks)) { const [x0, y0, x1, y1] = shape(id).box, k = cam.k / dpr, w = Math.max(44, (x1 - x0) * k), h = Math.max(44, (y1 - y0) * k); Object.assign(m, { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w, h, seenAt: "" }); m.b.style.width = `${w}px`; m.b.style.height = `${h}px`; m.b.style.zIndex = Math.round(1e4 - Math.sqrt(w * h)); }
+    for (const [id, m] of Object.entries(marks)) { const [x0, y0, x1, y1] = shape(id).box, k = cam.k / dpr, w = Math.max(44, (x1 - x0) * k), h = Math.max(44, (y1 - y0) * k); Object.assign(m, { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w, h, seenAt: "" }); m.b.style.width = `${w}px`; m.b.style.height = `${h}px`; m.b.style.setProperty("--z", Math.round(1e4 - Math.sqrt(w * h))); }
     names();
   }
   // What matters next, and on which thing: { thing: { tag, cost, choice, short } }

@@ -15,19 +15,21 @@
 .wd-pic{display:block;position:absolute;left:0;top:0;image-rendering:pixelated}
 
 /* ---------- The things ---------- */
-.wd-thing{position:absolute;left:0;top:0;padding:0;background:none;border:0;border-radius:12px}
+.wd-thing{z-index:var(--z);position:absolute;left:0;top:0;padding:0;background:none;border:0;border-radius:12px}
 .wd-thing:focus-visible{outline-offset:0}
 .wd-tag{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%) scale(.94);transform-origin:50% 100%;display:grid;justify-items:center;padding:4px 10px 5px;white-space:nowrap;pointer-events:none;opacity:0;color:var(--wd-text);background:var(--wd-paper);border:2px solid var(--wd-line);border-radius:7px;box-shadow:0 2px 0 var(--wd-line);transition:opacity .14s ease,transform .14s var(--mw-out)}
 .wd-tag b{font-weight:700;font-size:1rem;line-height:1.3}.wd-tag small{font-size:.9375rem;line-height:1.25;font-variant-numeric:tabular-nums}.wd-tag small:empty{display:none}
 .is-low .wd-tag{bottom:auto;top:calc(50% + 14px);transform-origin:50% 0}
-.is-hot .wd-tag,.is-near .wd-tag,.wd-thing:focus-visible .wd-tag{opacity:1;transform:translateX(-50%)}
+/* A sign you can see is part of its thing: tapping the sign works, and it sits above its neighbours */
+.is-near{z-index:calc(var(--z) + 5000)}.is-hot{z-index:calc(var(--z) + 10000)}
+.is-hot .wd-tag,.is-near .wd-tag,.wd-thing:focus-visible .wd-tag{pointer-events:auto;opacity:1;transform:translateX(-50%)}
 .is-hot .wd-tag{animation:wd-bob 1.25s ease-in-out 4}
 .is-hot .wd-tag::after,.is-near .wd-tag::after{content:"";position:absolute;top:100%;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--wd-line);border-bottom:0}
 .is-low .wd-tag::after,.is-edge .wd-tag::after{display:none!important}
 .is-short .wd-tag small{font-weight:700;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
 .is-hit .wd-tag{animation:wd-hit .22s var(--mw-out)}
-@media(hover:hover) and (pointer:fine){.wd-thing:hover .wd-tag{opacity:1;transform:translateX(-50%)}.wd-thing:hover{z-index:20000!important}}
-.is-busy .wd-tag,.is-under .wd-tag{opacity:0!important}
+@media(hover:hover) and (pointer:fine){.wd-thing:hover .wd-tag{opacity:1;transform:translateX(-50%)}.wd-thing:hover{z-index:25000!important}}
+.is-busy .wd-tag,.is-under .wd-tag{opacity:0!important;pointer-events:none!important}
 /* It matters, but it's off the screen: its sign waits at the edge with an arrow */
 .is-edge{width:44px!important;height:44px!important}
 .is-edge .wd-tag{bottom:auto;top:50%;translate:0 -50%}
@@ -125,3 +127,5 @@
 /* Things change at once: no bobbing, no sliding */
 @media(prefers-reduced-motion:reduce){.wd *,.wd *::before,.wd *::after{animation:none!important;transition:none!important}.wd-float{animation:none;opacity:1}}
 @media(forced-colors:active){.wd-tag,.wd-sign,.wd-btn,.wd-says button,.wd-note{border:2px solid}}
+/* The top line already says Practice */
+.wd .kt-label{display:none}
