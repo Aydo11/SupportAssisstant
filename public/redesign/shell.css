@@ -121,7 +121,7 @@ html .card.fold{padding:0;gap:0;margin:0}
 /* Phones: pages with their own bottom bar (the profile's Next visit bar) lift the floating buttons above it */
 @media (max-width:599px){
   body:has(.pp-now) .asst-fab{bottom:calc(196px + env(safe-area-inset-bottom))}
-  body:has(.pp-now) .stuck{bottom:calc(200px + env(safe-area-inset-bottom))}
+  body:has(.pp-now) .stuck{display:none} /* it covered the words: Ask the AI is in the bar below, and Help is under More */
 }
 @media (max-width:599px){
   /* Stuck? sits bottom-left on a phone, so it never hides under the round Ask button on the right */
