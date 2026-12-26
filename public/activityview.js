@@ -7,9 +7,10 @@
 // Motion shows cause and effect (a topic opens, a date lands on the card, an action joins What we agreed), 150–250 ms;
 // with reduced motion the same changes show at once, highlighted, and are said in words (the status line).
 import { speak, stopSpeaking } from "/voicebar.js";
-import { FLOWS, PRACTICE, WATCHED, STATUS, FORMAL, CONTACT, OWNERS, GROUPS, NEXT_STEPS, LATER, goalsFor, addCard, newId, pence, money, budgetTotals, moveMoney, billsByDay, readBack, statusWords, notConfirmed, intoNext, isOpen, chooseFlow, stateOf, dropUntouched, nextUp, suggested, hasWork, noteLines,
+import { FLOWS, GAMES, PRACTICE, WATCHED, STATUS, FORMAL, CONTACT, OWNERS, GROUPS, NEXT_STEPS, LATER, goalsFor, addCard, newId, pence, money, budgetTotals, moveMoney, billsByDay, readBack, statusWords, notConfirmed, intoNext, isOpen, chooseFlow, stateOf, dropUntouched, nextUp, suggested, hasWork, noteLines,
   apptPlan, addQuestion, setAmount, boardShares, takeaway, hiddenPrivate, shownTitle } from "/activity.js";
 import { ART, artFor } from "/art.js";
+import { setState, added as jobAdded } from "/flows/job-match.js";
 import { SR, MIC } from "/mic.js";
 import { ukUtterance } from "/stt.js";
 import { goalsOf } from "/timeline.js";
@@ -74,6 +75,9 @@ export function openActivity(host, ctx) {
   const svcs = () => (ctx.services ?? []).filter((s) => s?.name && (!s.topics || s.topics.includes("drugs"))); // the recovery page; other topics pick their own
   const D = (k) => stateOf(A, k);
   const by = () => A.by || "tenant";
+  const sugg = () => suggested(A, A.flow, me);
+  const playing = () => A.view === "work" && GAMES[A.flow] && GAMES[A.flow].at(D(A.flow)) !== "board"; // the game is on screen, not the tool
+  let fx = {}; // the game's last tap: what to say, and how things stood before it (shown once)
   let flash = [], enter = false, adding = null; // what just changed (highlighted once), the topic just opened, the action editor's draft
 
   // ---------- Views ----------
@@ -137,7 +141,7 @@ export function openActivity(host, ctx) {
       <div class="muted" role="status" id="act-cmsg"></div></div>`; };
   // What we agreed: beside the work on a tablet or computer; on a phone a sheet that opens from "Agreed actions (n)".
   const agreed = () => A.cards.filter((c) => c.flow === A.flow);
-  const side = () => { const mine = agreed(), todo = suggested(A).filter((s) => !s.added);
+  const side = () => { const mine = agreed(), todo = sugg().filter((s) => !s.added);
     return `<section class="act-side${A.sideOpen ? " open" : ""}" id="act-side" aria-labelledby="act-side-h"><div class="act-side-top"><h2 id="act-side-h" tabindex="-1">What we agreed</h2><span class="act-count" aria-label="${mine.length} agreed">${mine.length}</span>
       <button type="button" class="btn ghost sm act-side-x" data-act="side" data-v="close">Close</button></div>
     ${mine.length ? `<ol class="act-cards">${mine.map(card).join("")}</ol>` : '<p class="muted">Nothing yet. Add what you agree, as you go.</p>'}
@@ -145,12 +149,18 @@ export function openActivity(host, ctx) {
     ${adding ? editor() : '<button type="button" class="btn ghost act-addbtn" data-act="addopen">+ Add an action</button>'}
     <p class="muted act-small">Your worker checks each one on their own screen before it goes in the note.</p></section>`; };
   // "Add to What we agreed" beside the entry it comes from: once it is there, it says so (and never adds it twice).
-  const suggestBtn = (key) => { const s = suggested(A).find((x) => x.key === key); if (!s) return "";
+  const suggestBtn = (key) => { const s = sugg().find((x) => x.key === key); if (!s) return "";
     return s.added ? `<button type="button" class="act-added" data-act="seecard" data-v="${esc(s.added.id)}">✓ In What we agreed</button>`
       : `<button type="button" class="btn ghost sm act-tosugg" data-act="suggest" data-v="${esc(key)}">Add to What we agreed</button>`; };
 
+  // The two games (flows/payday.js, flows/job-match.js): the way in sits above the plain tool; Skip the game always comes back to it.
+  const gameUi = () => ({ tileArt, suggestBtn, fx, first, me, addJob });
+  const addJob = (cls = "btn") => `<div class="act-grid2">
+          ${field("jv-title", "Job", "", 'maxlength="60" placeholder="e.g. Kitchen porter"')}${field("jv-employer", "Employer", "", 'maxlength="60"')}${field("jv-hours", "Hours", "", 'maxlength="40" placeholder="e.g. 16 a week, days"')}
+          ${field("jv-where", "Where", "", 'maxlength="40"')}${field("jv-travel", "Travel", "", 'maxlength="40" placeholder="e.g. 15 min bus"')}${field("jv-pay", "Pay", "", 'maxlength="40"')}</div>
+          <button type="button" class="${cls}" data-act="addjob">Add advert</button>`;
   const WORK = {
-    budget: () => { const d = D("budget"); d.income ??= []; d.spend ??= []; const t = budgetTotals(d), per = d.per ?? "month", shares = boardShares(d), sh = Object.fromEntries(shares.map((x) => [x.id, x.share]));
+    budget: () => { const d = D("budget"); if (playing()) return GAMES.budget.view(d, gameUi()); d.income ??= []; d.spend ??= []; const t = budgetTotals(d), per = d.per ?? "month", shares = boardShares(d), sh = Object.fromEntries(shares.map((x) => [x.id, x.share]));
       const tile = (x, kind) => `<li class="act-tile" id="row-${esc(x.id)}" data-id="${esc(x.id)}"${kind === "spend" ? ' draggable="true"' : ""}><div class="act-tile-h"><span class="act-tile-art">${tileArt(x.label)}</span><b>${esc(x.label)}</b>${x.check || !Number.isInteger(x.p) ? ' <span class="pill warn">To check</span>' : ""}</div>
         <div class="act-tile-b">
           <div class="act-tile-amt"><label class="sr" for="amt-${esc(x.id)}">Amount for ${esc(x.label)}</label><span aria-hidden="true">£</span><input id="amt-${esc(x.id)}" class="act-amt" inputmode="decimal" data-amt="${esc(x.id)}" value="${Number.isInteger(x.p) ? (x.p / 100).toFixed(2) : ""}" placeholder="?">
@@ -160,7 +170,7 @@ export function openActivity(host, ctx) {
           <div class="row"><button type="button" class="btn ghost sm" data-act="check" data-v="${esc(x.id)}" aria-pressed="${!!x.check}">To check</button><button type="button" class="btn ghost sm" data-act="delrow" data-v="${esc(x.id)}" aria-label="Remove ${esc(x.label)}">Remove</button></div></div></li>`;
       const add = (kind, ph) => `<div class="act-addrow"><label class="sr" for="new-${kind}">New ${kind === "income" ? "money in" : "money out"} line</label><input id="new-${kind}" placeholder="${ph}" maxlength="40"><label class="sr" for="newp-${kind}">Amount</label><input id="newp-${kind}" class="act-amt" inputmode="decimal" placeholder="£ (blank = check)"><button type="button" class="btn ghost" data-act="addrow" data-v="${kind}">Add</button></div>`;
       const bills = billsByDay(d), used = t.inP > 0 ? Math.min(100, Math.round((t.outP / t.inP) * 100)) : 0;
-      return `<div class="seg" role="group" aria-label="Money per">${["week", "month"].map((k) => `<button type="button" data-act="per" data-v="${k}" aria-pressed="${per === k}">Per ${k}</button>`).join("")}</div>
+      return `${GAMES.budget.start(d)}<div class="seg" role="group" aria-label="Money per">${["week", "month"].map((k) => `<button type="button" data-act="per" data-v="${k}" aria-pressed="${per === k}">Per ${k}</button>`).join("")}</div>
         <div class="act-money"><div class="act-balance${t.left < 0 ? " short" : ""}" id="act-bal" tabindex="-1"><span class="label">${t.left < 0 ? "Short by" : "Left"} this ${per}</span><b>${money(Math.abs(t.left))}</b>
           <div class="act-meter" aria-hidden="true">${shares.map((x) => `<i style="width:${t.left < 0 ? Math.round(100 * (x.p ?? 0) / Math.max(1, t.outP)) : x.share}%"></i>`).join("")}</div><span>In ${money(t.inP)} · Out ${money(t.outP)} · ${used}% used</span>${A.delta ? `<span class="act-delta">${esc(A.delta)}</span>` : ""}</div>
         <div class="act-money-b"><h2>Money in</h2><ul class="act-tiles">${d.income.map((x) => tile(x, "income")).join("")}</ul>${add("income", "e.g. Universal Credit")}
@@ -171,7 +181,7 @@ export function openActivity(host, ctx) {
           <label class="sr" for="mv-p">Amount to move</label><input id="mv-p" class="act-amt" inputmode="decimal" placeholder="£"><button type="button" class="btn ghost" data-act="move">Move</button></div><div role="status" class="muted" id="mv-msg"></div>` : ""}
         ${bills.length ? `<h2>Bill days</h2><ol class="act-cal" aria-label="Bills by day of the month">${Array.from({ length: 31 }, (_, i) => { const b = bills.filter((x) => x.day === i + 1); return `<li class="${b.length ? "on" : ""}"${b.length ? "" : ' aria-hidden="true"'}><span>${i + 1}</span>${b.map((x) => `<i>${esc(x.label)}</i>`).join("")}</li>`; }).join("")}</ol>` : ""}`; },
 
-    job: () => { const d = D("job"); d.vacancies ??= []; d.examples ??= []; d.app ??= {}; d.check ??= {}; d.prefs ??= [];
+    job: () => { const d = D("job"); if (playing()) return GAMES.job.view(d, gameUi()); d.vacancies ??= []; d.examples ??= []; d.app ??= {}; d.check ??= {}; d.prefs ??= [];
       const vs = d.vacancies, short = vs.filter((v) => v.state === "short"), lit = new Set(d.prefs.flatMap((p) => PREF_FACT[p] ?? []));
       const FACTS = [["hours", "Hours"], ["where", "Where"], ["travel", "Travel"], ["pay", "Pay"]];
       const app = (v) => d.app.vac !== v.id || !d.app.status || d.app.status === "none" ? "" : d.app.status === "submitted"
@@ -186,7 +196,7 @@ export function openActivity(host, ctx) {
           ${v.next ? `<div class="act-vac-next" id="vnext-${esc(v.id)}"><span>Next: <b>${esc(NEXT_STEPS[v.next])}</b></span>${app(v)}${suggestBtn(`vac-${v.id}`)}</div>` : app(v)}` : ""}</li>`;
       const comp = vs.filter((v) => v.state !== "out");
       const looking = vs.filter((v) => v.state !== "short"), u = A.undo && vs.find((v) => v.id === A.undo.id);
-      return `<h2>What matters to you?</h2>${chips("pref", [...PREFS, ...d.prefs.filter((p) => !PREFS.includes(p))].map((p) => [p, p]), d.prefs, "What matters to you in a job")}
+      return `${GAMES.job.start(d)}<h2>What matters to you?</h2>${chips("pref", [...PREFS, ...d.prefs.filter((p) => !PREFS.includes(p))].map((p) => [p, p]), d.prefs, "What matters to you in a job")}
         ${lvl() === "show" ? '<p class="act-eg">For example: a kitchen job 15 minutes away on the bus, days only. Add the real advert, then tap Shortlist or Rule out.</p>' : ""}
         ${vs.length ? `<div class="act-jobs"><section aria-labelledby="jv-h"><h2 id="jv-h">Jobs to compare</h2>${looking.length ? `<ul class="act-vacs" id="jv-list" tabindex="-1">${looking.map(vac).join("")}</ul>` : '<p class="muted" id="jv-list" tabindex="-1">All on your shortlist.</p>'}</section>
           <section class="act-shortlist" aria-labelledby="sl-h"><h2 id="sl-h">My shortlist <span class="act-count">${short.length}</span></h2>
@@ -195,10 +205,7 @@ export function openActivity(host, ctx) {
         ${comp.length > 1 ? `<details class="act-add act-cmp"><summary>Compare side by side (${comp.length})</summary><div class="act-compare" role="region" aria-label="Jobs side by side" tabindex="0"><table><caption class="sr">Jobs side by side</caption><thead><tr><th scope="col">Job</th>${comp.map((v) => `<th scope="col">${esc(v.title)}</th>`).join("")}</tr></thead><tbody>
           ${FACTS.map(([k, w]) => `<tr class="${lit.has(k) ? "lit" : ""}"><th scope="row">${w}</th>${comp.map((v) => `<td>${esc(v[k] || "–")}</td>`).join("")}</tr>`).join("")}
           ${d.prefs.map((p) => `<tr><th scope="row">${esc(p)}?</th>${comp.map((v) => `<td>${v.fits?.[p] ? "✓ Yes" : "Not yet"}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>` : ""}
-        ${vs.length < 3 ? `<details class="act-add"${vs.length ? "" : " open"}><summary>Add a job advert (${vs.length} of 3)</summary><div class="act-grid2">
-          ${field("jv-title", "Job", "", 'maxlength="60" placeholder="e.g. Kitchen porter"')}${field("jv-employer", "Employer", "", 'maxlength="60"')}${field("jv-hours", "Hours", "", 'maxlength="40" placeholder="e.g. 16 a week, days"')}
-          ${field("jv-where", "Where", "", 'maxlength="40"')}${field("jv-travel", "Travel", "", 'maxlength="40" placeholder="e.g. 15 min bus"')}${field("jv-pay", "Pay", "", 'maxlength="40"')}</div>
-          <button type="button" class="btn" data-act="addjob">Add advert</button></details>` : ""}
+        ${vs.length < 3 ? `<details class="act-add"${vs.length ? "" : " open"}><summary>Add a job advert (${vs.length} of 3)</summary>${addJob("btn ghost")}</details>` : ""}
         <h2>Your own examples</h2><p class="muted">What the advert asks for, and a time you did it.</p>
         ${d.examples.length ? `<ol class="act-ex">${d.examples.map((x, i) => `<li><b>"${esc(x.text)}"</b>${x.need ? `<span class="muted"> for: ${esc(x.need)}</span>` : ""} <span class="pill soft">${x.help === "prompt" ? "After a prompt" : "On their own"}</span> <button type="button" class="btn ghost sm" data-act="delex" data-v="${i}" aria-label="Remove example ${i + 1}">✕</button></li>`).join("")}</ol>` : ""}
         <div class="act-grid2">${field("ex-need", "The advert asks for", "", 'maxlength="80" placeholder="e.g. Reliable"')}${field("ex-text", "My example", "", 'maxlength="200" placeholder="e.g. I was on time for my volunteering every week"')}</div>
@@ -286,14 +293,14 @@ export function openActivity(host, ctx) {
       if (c && A.cards.length > n) flash.push(`card-${c.id}`); return c; } });
 
   // Whose words: the tenant's answer, or the worker's own observation typed in for them (shown on what they enter).
-  const work = () => { const k = A.flow, f = FLOWS[k], t = FLOWS[k] ? shownTitle(A, k) : k === "own" ? "Something else" : "Talk it through", n = agreed().length;
-    return `<div class="act-grid${enter ? " act-enter" : ""}"><div class="act-goalbar"><span class="act-gb-art" id="act-gb-art">${artOf(k)}</span><div class="act-gb-goal"><span class="act-k">Today's goal</span><h1 id="act-h" tabindex="-1">${esc(t)}</h1></div>
-        <div class="act-gb-next" id="act-next"><span class="act-k">Next useful step</span><b>${esc(nextUp(A, k))}</b> ${hearBtn(nextUp(A, k), "the next step")}</div>
+  const work = () => { const k = A.flow, f = FLOWS[k], t = FLOWS[k] ? shownTitle(A, k) : k === "own" ? "Something else" : "Talk it through", n = agreed().length, play = playing(), quiet = play || (GAMES[k] && !GAMES[k].begun(D(k))); // one filled button a screen: the game's own while it is on (or not tried yet)
+    return `<div class="act-grid${enter ? " act-enter" : ""}${play ? " act-playing" : ""}"><div class="act-goalbar"><span class="act-gb-art" id="act-gb-art">${artOf(k)}</span><div class="act-gb-goal"><span class="act-k">Today's goal</span><h1 id="act-h" tabindex="-1">${esc(t)}</h1></div>
+        ${play ? "" : `<div class="act-gb-next" id="act-next"><span class="act-k">Next useful step</span><b>${esc(nextUp(A, k))}</b> ${hearBtn(nextUp(A, k), "the next step")}</div>
         <div class="act-gb-tools">${levelSeg()}<div class="act-who seg" role="group" aria-label="Whose words?">${[["tenant", `${first}'s answer`], ["worker", `${meFirst}'s observation`]].map(([v, w]) => `<button type="button" data-act="by" data-v="${v}" aria-pressed="${by() === v}">${esc(w)}</button>`).join("")}</div></div>
-        <div class="act-watch" data-clip-slot="0"></div></div>
+        <div class="act-watch" data-clip-slot="0"></div>`}</div>
       <main class="act-work" aria-labelledby="act-h" id="act-work">${WORK[k] ? WORK[k]() : f?.view ? f.view(D(k), fctx()) : WORK.talk()}</main>${side()}</div>
     <footer class="act-bar"><button type="button" class="btn ghost act-seeagreed" data-act="side" data-v="open" aria-controls="act-side"><span class="act-wide">See what we agreed</span><span class="act-narrow">Agreed actions (${n})</span></button>
-      <button type="button" class="btn" data-act="view" data-v="back">${A.ret ? "Back to Read it back" : "Read it back"}</button></footer>`; };
+      <button type="button" class="btn${quiet ? " ghost" : ""}" data-act="view" data-v="back">${A.ret ? "Back to Read it back" : "Read it back"}</button></footer>`; };
   // Dictation for a question: a gentle mic pulse, Listening, a timer and a big Stop. The voice branch owns the deeper recap.
   let lis = null;
   const listenStrip = () => `<div class="act-listen" role="group" aria-label="Listening"><span class="act-mic" aria-hidden="true">${MIC}</span><b>Listening</b><span class="act-timer" id="act-timer">0:00</span>
@@ -332,7 +339,7 @@ export function openActivity(host, ctx) {
     const root = dlg.querySelector("#act-work"), f = FLOWS[A.flow];
     if (A.view === "work" && root && !WORK[A.flow] && f?.wire) f.wire(root, D(A.flow), fctx());
     for (const id of flash) { const el = dlg.querySelector(`#${CSS.escape(id)}`); if (el) { el.classList.add("act-flash"); if (!reduced()) setTimeout(() => el.classList.remove("act-flash"), 900); } }
-    flash = []; enter = false; A.delta = "";
+    flash = []; enter = false; A.delta = ""; fx = {};
     wireDrag(); offerClip(); PRACTICE[A.flow]?.wire?.(dlg, api);
   };
   // Motion that follows the thing that moved: an element animates from where it was to where it is now (FLIP).
@@ -364,7 +371,16 @@ export function openActivity(host, ctx) {
   const pick = (v, b) => { const from = b?.querySelector(".act-goal-art .art, .act-goal-art svg")?.getBoundingClientRect(); chooseFlow(A, v); enter = true; store();
     if (reduced() || !b) return go("work");
     b.classList.add("act-picked"); dlg.querySelector(".act-main")?.classList.add("act-leaving"); setTimeout(() => { go("work"); flip("#act-gb-art svg", from, 380); }, 140); };
+  // One tap in a game: its rules answer (flows/payday.js, job-match.js), it is saved, and the answer shows in the game and is read out.
+  const play = (k, v) => { const g = GAMES[A.flow], d = D(A.flow), was = g.at(d), before = g.before?.(d), msg = g.on(k, v, d, { me, first, by: by() });
+    if (!msg) return;
+    fx = { msg: typeof msg === "string" ? msg : "", before }; const words = fx.msg;
+    store(); draw(); const live = dlg.querySelector("#act-say"), box = dlg.querySelector("#act-game"); if (live) live.textContent = words;
+    if (g.at(d) !== was || !dlg.querySelector(".act-in").contains(document.activeElement)) { (box?.querySelector("[data-focus]") ?? box)?.focus({ preventScroll: true }); box?.scrollIntoView({ block: "start", behavior: "auto" }); } };
   const H = {
+    game: (v) => { const i = v.indexOf(":"); play(v.slice(0, i), v.slice(i + 1)); },
+    gamego: () => dlg.querySelector("#act-game .btn:not(.ghost)")?.click(), gameadd: () => dlg.querySelector('#act-game [data-v="add:"]')?.click(), // Enter in a box
+    gamecopy: () => { const t = dlg.querySelector("#g-msg"); navigator.clipboard?.writeText(t.value).then(() => say("Copied."), () => { t.select(); say("Press copy on your keyboard."); }); },
     hide, view: (v) => { keepEditor(); if (v !== "work") A.ret = ""; go(v); },
     flow: (v, b) => { keepEditor(); adding = null; pick(v, b); },
     ownopen: () => { A.ownOpen = !A.ownOpen; draw(); if (A.ownOpen) dlg.querySelector("#act-own")?.focus(); },
@@ -384,7 +400,7 @@ export function openActivity(host, ctx) {
     // What we agreed
     addopen: () => { adding = { owner: "tenant" }; A.sideOpen = true; draw(); dlg.querySelector("#act-ctext")?.focus(); },
     addcancel: () => { adding = null; draw(); dlg.querySelector(".act-addbtn")?.focus(); },
-    suggest: (key) => { const s = suggested(A).find((x) => x.key === key); if (!s) return;
+    suggest: (key) => { const s = sugg().find((x) => x.key === key); if (!s) return;
       if (s.added) return H.seecard(s.added.id);
       adding = { text: s.text, owner: s.owner, due: s.due, kind: s.kind, from: s.key }; A.sideOpen = true; draw(); reach("#act-ctext"); say("Check it, then tap Add to What we agreed."); },
     seecard: (id) => { A.sideOpen = true; draw(); reach(`#card-${CSS.escape(id)}`); },
@@ -411,19 +427,18 @@ export function openActivity(host, ctx) {
     fit: (v, b) => { const x = D("job").vacancies.find((y) => y.id === v); (x.fits ??= {})[b.dataset.p] = !x.fits[b.dataset.p]; save(); },
     // Shortlist a job: its card moves into My shortlist, with Undo beside it.
     vstate: (v, b) => { const x = D("job").vacancies.find((y) => y.id === v), from = dlg.querySelector(`#vac-${CSS.escape(v)}`)?.getBoundingClientRect();
-      A.undo = { id: v, prev: x.state ?? "", title: x.title }; x.state = x.state === b.dataset.s ? "" : b.dataset.s; x.by = by(); A.undo.state = x.state;
-      const d = D("job"); if (x.state !== "short" && d.app.vac === v) d.app = {}; if (x.state === "short" && !d.app.vac) d.app.vac = v; flash.push(`vac-${v}`);
+      A.undo = { id: v, prev: x.state ?? "", title: x.title }; setState(D("job"), x, x.state === b.dataset.s ? "" : b.dataset.s); x.by = by(); A.undo.state = x.state; flash.push(`vac-${v}`);
       save(x.state === "out" ? `Ruled out ${x.title}.` : x.state ? `Moved ${x.title} to your shortlist.` : ""); flip(`#vac-${CSS.escape(v)}`, from, 240); },
     undo: () => { const u = A.undo, x = u && D("job").vacancies.find((y) => y.id === u.id); if (!x) return; const from = dlg.querySelector(`#vac-${CSS.escape(u.id)}`)?.getBoundingClientRect();
-      x.state = u.prev; A.undo = null; const d = D("job"); if (x.state !== "short" && d.app.vac === u.id) d.app = {}; flash.push(`vac-${u.id}`); save(`Undone: ${x.title} is back where it was.`);
+      setState(D("job"), x, u.prev); A.undo = null; flash.push(`vac-${u.id}`); save(`Undone: ${x.title} is back where it was.`);
       flip(`#vac-${CSS.escape(u.id)}`, from, 240); dlg.querySelector(`#vac-${CSS.escape(u.id)} [data-act=vstate]`)?.focus(); },
     addjob: () => { const t = val("jv-title"); if (!t) { say("Give the job a name first."); return dlg.querySelector("#jv-title").focus(); }
-      const v = { id: newId("v"), title: t, employer: val("jv-employer"), hours: val("jv-hours"), where: val("jv-where"), travel: val("jv-travel"), pay: val("jv-pay"), by: by() }; D("job").vacancies.push(v); flash.push(`vac-${v.id}`); save(`Added ${t}.`); },
+      const v = { id: newId("v"), title: t, employer: val("jv-employer"), hours: val("jv-hours"), where: val("jv-where"), travel: val("jv-travel"), pay: val("jv-pay"), by: by() }, jd = D("job"); (jd.vacancies ??= []).push(v); jobAdded(jd); flash.push(`vac-${v.id}`); save(`Added ${t}.`); },
     exhelp: (v) => { A.exHelp = v; draw(); },
     addex: () => { const t = val("ex-text"); if (!t) { say("Write the example first."); return dlg.querySelector("#ex-text").focus(); }
       D("job").examples.push({ text: t, need: val("ex-need"), help: A.exHelp ?? "alone", by: by() }); save("Example added."); dlg.querySelector("#ex-need")?.focus(); },
     delex: (v) => { D("job").examples.splice(+v, 1); save("Removed."); },
-    appst: (v) => { const d = D("job"); d.app.status = v; if (v !== "submitted") d.app.sent = false; if (d.app.vac) flash.push(`vac-${d.app.vac}`); save(); },
+    appst: (v) => { const d = D("job"); d.app.status = v; if (v !== "submitted") { d.app.sent = false; const x = d.vacancies.find((y) => y.id === d.app.vac); if (x?.steps) x.steps = x.steps.filter((s) => s !== "sent"); } if (d.app.vac) flash.push(`vac-${d.app.vac}`); save(); },
     jcheck: (v) => { const d = D("job"); d.check[v] = !d.check[v]; save(); },
     // Recovery and alcohol (the open flow)
     gate: (v) => { const d = D(A.flow); d.ok = true; d.optOut = v === "no"; save(v === "no" ? "That's fine. Nothing more is asked." : ""); dlg.querySelector("#act-h")?.focus(); },
@@ -486,6 +501,7 @@ export function openActivity(host, ctx) {
   // Typed answers: saved as typed (no redraw, so typing is never interrupted); amounts and dates on change.
   dlg.addEventListener("input", (e) => { const t = e.target, d = A.flow && FLOWS[A.flow] && D(A.flow);
     if (PRACTICE[A.flow]?.input?.(t, d)) return store();
+    if (/^g-/.test(t.id) && GAMES[A.flow]) return GAMES[A.flow].input(d, t.id, t.value) && store();
     if (t.id === "rc-priority") d.priority = t.value; else if (t.id === "rc-msg") d.message = t.value;
     else if (t.dataset.why) D("job").vacancies.find((v) => v.id === t.dataset.why).why = t.value;
     else if (t.dataset.change) (A.changes ??= {})[t.dataset.change] = t.value;
@@ -513,6 +529,11 @@ export function openActivity(host, ctx) {
     li.ondragover = (e) => e.preventDefault();
     li.ondrop = (e) => { e.preventDefault(); const from = e.dataTransfer.getData("text/plain"); if (!from || from === li.dataset.id) return;
       A.mv = { from, to: li.dataset.id }; draw(); dlg.querySelector("#mv-p")?.focus(); say("Now type how much to move."); }; });
+  // Optional drag in a game (a mouse): drop a card on a week or a pile, the same as tapping it.
+  const dropOn = (e) => e.target.closest?.("[data-gdrop]");
+  dlg.addEventListener("dragstart", (e) => { const c = e.target.closest?.("[data-gdrag]"); if (c) e.dataTransfer.setData("text/plain", c.dataset.gdrag); });
+  dlg.addEventListener("dragover", (e) => { if (dropOn(e)) e.preventDefault(); });
+  dlg.addEventListener("drop", (e) => { const w = dropOn(e), id = e.dataTransfer.getData("text/plain"); if (!w || !id) return; e.preventDefault(); play("drop", `${id}|${w.dataset.gdrop}`); });
   // What a practice flow (public/flows/) gets to work with.
   const api = { A, D: () => D(A.flow), save: (m) => save(m), say: (m) => say(m), val: (id) => val(id), draw: () => draw(), dlg, by: () => by(), newId };
 

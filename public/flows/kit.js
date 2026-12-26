@@ -27,6 +27,9 @@ export const overdue = (iso, now = today()) => !!isoDay(iso) && iso < now;
 // Buttons that act like chips. data-k = what changes, data-v = the value. on: one value or an array.
 export const chips = (k, items, on, label, extra = "") => `<div class="chips fl-chips" role="group" aria-label="${esc(label)}">${items.map(([v, w]) =>
   `<button type="button" class="chip" data-k="${esc(k)}" data-v="${esc(v)}"${extra} aria-pressed="${Array.isArray(on) ? on.includes(v) : on === v}">${esc(w)}</button>`).join("")}</div>`;
+// The same for a game inside a built-in topic (payday.js, job-match.js): the frame hands each tap to the game's on(k, v).
+export const tap = (k, v, words, cls = "btn ghost", extra = "") => `<button type="button" class="${cls}" data-act="game" data-v="${esc(k)}:${esc(v)}"${extra}>${words}</button>`;
+export const taps = (k, items, on, label) => `<div class="chips tap" role="group" aria-label="${esc(label)}">${items.map(([v, w]) => tap(k, v, esc(w), "chip", ` aria-pressed="${Array.isArray(on) ? on.includes(v) : on === v}"`)).join("")}</div>`;
 export const pairs = (a) => a.map((x) => [x, x]);
 export const field = (id, label, value = "", extra = "") => `<div class="act-f fl-f"><label class="label" for="${id}">${esc(label)}</label><input id="${id}" value="${esc(value)}" autocomplete="off" ${extra}></div>`;
 export const area = (id, label, value = "", extra = "") => `<div class="act-f fl-f"><label class="label" for="${id}">${esc(label)}</label><textarea id="${id}" rows="2" ${extra}>${esc(value)}</textarea></div>`;
