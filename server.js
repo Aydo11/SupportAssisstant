@@ -45,6 +45,7 @@ import { certChoices } from "./public/growthplus.js";
 import { checkSort } from "./sort.js";
 import { checkPack, detector, wordsIn, marks, setFor, SURE } from "./formpack.js";
 import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate, textFrom } from "./sheetimport.js";
+import { SEED_CARDS, NO_GUIDANCE, CARD_MAX, DEMO_ON_CALL, demoGuidance, cleanCard, cleanGuidance, stateOf } from "./public/sessionlib.js";
 import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, checkGuide, fallbackGuide, personFacts, clip, AREAS as SERVICE_AREAS, SESSION_TYPES, sessionType as visitType, TOPICS } from "./public/guide.js";
 import { seedStaff, staffOp, assignOp, teamUnder, keyWorkerOf, namedWorker, findStaff, canHold, whyNone, disableOp } from "./public/staff.js";
 import { TYPE_NAMES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, modeOf, rmsDuration } from "./public/rmstypes.js";
@@ -188,6 +189,10 @@ onUsage((row) => { store._aiCosts.push(row); store._aiCosts.splice(0, store._aiC
 // Settings → Services: the organisation's services directory. Starts with a few national services, each marked "Check before use".
 // shortcut: one directory for the whole organisation, like _settings; a per-provider list would be keyed here.
 store._services ??= SERVICE_SEED.map((x) => ({ ...x }));
+// Settings → Session activities, and Safeguarding guidance and contacts (public/sessionlib.js). A real install starts with no guidance and no card approved.
+store._sessionCards ??= SEED_CARDS.map((x) => ({ ...x }));
+if (DEMO && !store._guidance) { store._guidance = demoGuidance(new Date(Date.now() + 180 * 864e5).toISOString().slice(0, 10)); store._settings.onCall ||= DEMO_ON_CALL; }
+store._guidance ??= { ...NO_GUIDANCE };
 // How many tenants one key worker should have. Over it shows as overloaded on the Staff pages.
 const CASELOAD_TARGET = 20, caseloadTarget = () => store._settings.caseloadTarget ?? CASELOAD_TARGET, targetFor = (s) => s?.caseload ?? caseloadTarget();
 // signWithinMins (Settings): new sessions get it, and each file carries it so Get ready can say it with no signal.
@@ -332,6 +337,10 @@ const archivePlan = (r) => {
 
 const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 const todayIso = () => new Date().toISOString().slice(0, 10);
+const sessionHelp = () => {
+  const today = todayIso(), { outOfHoursName = "", ...g } = store._guidance;
+  return { today, guidance: { ...g, outOfHours: { name: outOfHoursName, phone: store._settings.onCall ?? "" }, state: stateOf(g, today) }, cards: store._sessionCards.map((c) => ({ ...c, state: stateOf(c, today) })) };
+};
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "");
 const PAPER_REASON = "Paper sheet: no signal";
 // A log or missed visit written up more than 48 hours later says so in its own words: today's date, the author and the reason.
@@ -1349,6 +1358,34 @@ const routes = {
       for (const x of rows) if (x.status === "new") { list.push(x.service); added++; } else if (x.status === "existing") { Object.assign(list.find((s) => s.id === x.id), { ...x.service, id: x.id }); updated++; }
       log(`Imported services from the spreadsheet "${name}": ${added} added, ${updated} updated, ${rows.length - added - updated} skipped`); save();
       return { added, updated, skipped: rows.length - added - updated };
+    }
+    bad("Unknown change.");
+  },
+  "GET /api/session-help": () => sessionHelp(),
+  "POST /api/session-help": (_, b, __, me) => {
+    const at = new Date().toISOString(), today = todayIso(), who = { by: me.name, at, today }, cards = store._sessionCards;
+    const done = (what) => { (store._accessLog ??= []).push({ at, who: me.name, role: me.role, residentId: "", resident: "", keyWorker: "", what: `${what} in Settings` }); save(); return sessionHelp(); };
+    // seen: when the copy on their screen was last changed, so two managers never save over each other.
+    const fresh = (old) => { if ((b.seen ?? "") !== (old.changedAt ?? "")) throw Object.assign(new Error(`${old.changedBy} changed this after you opened it. Copy anything you need, reload the page and try again.`), { status: 409 }); };
+    const signedFor = (x) => (stateOf(x, today) === "missing" ? "not approved" : `owner ${x.owner}, review by ${x.reviewBy}`);
+    if (b.op === "guidance") {
+      fresh(store._guidance);
+      store._guidance = cleanGuidance(b.guidance, { old: store._guidance, ...who });
+      return done(`Changed the safeguarding guidance and contacts (${signedFor(store._guidance)})`);
+    }
+    if (b.op === "add") {
+      if (cards.length >= CARD_MAX) bad(`There is room for ${CARD_MAX} activities. Change one you no longer use.`);
+      const row = cleanCard(b.card, who); cards.push(row);
+      return done(`Added the session activity ${row.title} (${signedFor(row)})`);
+    }
+    const old = cards.find((x) => x.id === b.id) ?? bad("That activity is not in the list.");
+    fresh(old);
+    if (b.op === "save") { Object.assign(old, cleanCard(b.card, { old, ...who })); return done(`Changed the session activity ${old.title} (${signedFor(old)})`); }
+    if (b.op === "switch") { Object.assign(old, { on: b.on === true, changedBy: me.name, changedAt: at }); return done(`Turned ${old.on ? "on" : "off"} the session activity ${old.title}`); }
+    if (b.op === "restore") {
+      const first = SEED_CARDS.find((x) => x.id === old.id) ?? bad("This activity was added here, so there are no first words to put back.");
+      Object.assign(old, first, { on: old.on, changedBy: me.name, changedAt: at }); // the owner approved the other words, so approval goes too
+      return done(`Put back the first words of the session activity ${old.title} (not approved)`);
     }
     bad("Unknown change.");
   },
@@ -3112,7 +3149,7 @@ createServer((req, res) => used.run(new Set(), async () => {
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/form-words", "/api/form-pack", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/login/code", "/api/twostep/start", "/api/twostep/confirm", "/api/twostep/off", "/api/setup", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary", "/api/lone/extend", "/api/lone/end", "/api/lone/help", "/api/lone/location", "/api/lone/respond"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/session-help", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/form-words", "/api/form-pack", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/login/code", "/api/twostep/start", "/api/twostep/confirm", "/api/twostep/off", "/api/setup", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary", "/api/lone/extend", "/api/lone/end", "/api/lone/help", "/api/lone/location", "/api/lone/respond"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       const answer = await handler(resident, body, url, me, res);
       if (AI_JOBS[url.pathname]) (store._aiLog ??= []).push({ at: new Date().toISOString(), who: me.name, role: me.role, action: "write", what: AI_JOBS[url.pathname], outcome: "shown to the worker to check", residentId: resident?.id ?? "" }), save();

@@ -79,6 +79,7 @@ import { formLabel, codeFor, typeName, savedType, useFormSets, formSets, READ_TY
 import { formCodesCard } from "/formsettings.js";
 import { rmsStepsCard } from "/rmssteps.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
+import { sessionHelpCards } from "/sessionlibview.js";
 import { SESSION_TYPES } from "/guide.js";
 import { hardVisit, offerHtml } from "/debrief.js"; // an offer of help after a hard visit
 import { nextState, NEXT_PILL, madeLine, staleWhy, byHand, HOW_MADE, nextOptions, checkCard, sinceCard, concernHtml } from "/nextprep.js"; // next visit's Get ready, made after signing
@@ -113,7 +114,7 @@ const initials = (n) => n.split(" ").map((p) => p[0]).join("");
 let residents = [], archived = [], properties = [];
 
 // No signal: a support worker's own residents come from the copy kept on this phone (offline.js); anything else says it needs signal.
-const COPY = ["/api/residents", "/api/staff-photos", "/api/form-sets"];
+const COPY = ["/api/residents", "/api/staff-photos", "/api/form-sets", "/api/session-help"];
 const NEEDS_SIGNAL = "Needs signal: your answers are safe, this runs when you're back online.";
 const noSignal = (fallback) => (e) => (e.offline ? fallback : Promise.reject(e)); // a part of a page that can be left out with no signal
 const keepsCopy = () => user().role === "worker"; // never a manager's, auditor's, agent's or RSL's view
@@ -2709,7 +2710,7 @@ async function settingsPage() {
     <div>Signed in as <b>${esc(u.name)}</b> (${esc(ROLES[u.role]?.label ?? u.role)})<div class="muted">Username ${esc(u.username)}. Your role is set by an admin on the Staff page.</div></div>
     <div class="row"><button type="button" class="btn ghost" id="pw-change">Change password</button><button type="button" class="btn ghost" id="sign-out">Sign out</button></div></div>
   <div class="card" id="ts-card"></div>
-  <div id="services-set"></div><div id="form-codes"></div><div id="form-pack"></div><div id="form-words"></div><div id="rm-settings"></div>
+  <div id="guidance-set"></div><div id="acts-set"></div><div id="services-set"></div><div id="form-codes"></div><div id="form-pack"></div><div id="form-words"></div><div id="rm-settings"></div>
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div></aside>
   <div class="rc-main stack"><div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
     <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div>
@@ -2865,6 +2866,7 @@ async function settingsPage() {
     const dlg = dialog(`<h2>Turn off two-step sign-in?</h2><p>Then only your password keeps your account safe.</p><label>Code from your app, or a backup code<input name="code" required inputmode="numeric" autocomplete="one-time-code" autocapitalize="none"></label>`, "Turn off");
     dlg.ok = async (f) => { await api("/api/twostep/off", { code: f.get("code") }); location.reload(); };
   });
+  sessionHelpCards(app.querySelector("#guidance-set"), app.querySelector("#acts-set"), { api, toast, user });
   servicesCard(app.querySelector("#services-set"), { api, toast, user }).catch(() => {});
   formCodesCard(app.querySelector("#form-codes"), { api, toast, user });
   const words = () => formWordsCard(app.querySelector("#form-words"), { api, toast, user }).catch(fail);
@@ -3436,6 +3438,7 @@ const start = async (me) => {
   foldUser(me.username);
   if (!walkReady) walkReady = initWalk({ user, residents: () => residents, ask: (q) => fab?.ask(q) }) ?? true;
   if (keepsCopy() && !offline) putCopy("me", me); else if (!keepsCopy()) await wipe();
+  if (keepsCopy()) api("/api/session-help").catch(() => {}); // kept on the phone now, so the safeguarding contacts open in a visit with no signal
   document.body.classList.remove("signed-out"); route(); startChatFeed(toast); if (!loneOn) loneOn = !!watchLone({ api, user, toast }); (fab ??= floatingAssistant({ canUse: () => !!user().role, pageOnly: () => !canAssist(), pageState: () => app.pageState?.() ?? null, findResident: (id) => find(id) })).sync();
   if (!offline) syncNow(); // anything typed with no signal last time, then the phone was closed
 };
