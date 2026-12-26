@@ -5,6 +5,7 @@ import { TEXT_SIZES, textSize, setTextSize, applyTextSize } from "/textsize.js";
 import { canSeePhotos } from "/photo.js";
 import { schemeCss, themeCss, SEE_THROUGH } from "/themes.js";
 import { TABS, moreItems, sessionTab } from "/phonetabs.js";
+import { copyLink } from "/supportlinks.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const initials = (n) => n.split(" ").map((p) => p[0]).join("").slice(0, 2);
@@ -247,7 +248,7 @@ export function renderShell(residents, here, current, today) {
   document.body.classList.add("no-side"); // no residents side list any more 
   const moreN = more.reduce((n, k) => n + (badge[k] || 0), 0);
   document.querySelector(".rail").innerHTML = `<a href="#/" class="rail-logo" aria-label="Pathway, home"><img src="/icon.svg" width="30" height="30" alt=""><span class="tb-word" aria-hidden="true">Pathway</span></a>
-    <div class="tb-links">${main.map(railLink).join("")}${more.length ? `<details class="tb-more"><summary class="rail-i${more.some(active) ? " on" : ""}" aria-label="More places${moreN ? `, ${moreN} to look at` : ""}"><span class="rail-l" aria-hidden="true">More</span>${moreN ? `<b class="badge" aria-hidden="true">${moreN > 9 ? "9+" : moreN}</b>` : ""}</summary><div class="tb-menu">${more.map(railLink).join("")}</div></details>` : ""}</div>
+    <div class="tb-links">${main.map(railLink).join("")}${more.length || canAdd() ? `<details class="tb-more"><summary class="rail-i${more.some(active) ? " on" : ""}" aria-label="More places${moreN ? `, ${moreN} to look at` : ""}"><span class="rail-l" aria-hidden="true">More</span>${moreN ? `<b class="badge" aria-hidden="true">${moreN > 9 ? "9+" : moreN}</b>` : ""}</summary><div class="tb-menu">${more.map(railLink).join("")}${canAdd() ? `<button type="button" class="rail-i tenant-links" aria-haspopup="dialog">${icon("link")}<span class="rail-l">Pages for tenants</span></button>` : ""}</div></details>` : ""}</div>
     <button class="rail-i search-btn tb-search" aria-label="Search (Ctrl+K)">${icon("search")}<span class="rail-l" aria-hidden="true">Search or jump to…</span><kbd aria-hidden="true">Ctrl K</kbd></button><button class="rail-i asst-btn tb-ask" aria-label="Ask for help: open the AI">${icon("spark")}<span class="rail-l" aria-hidden="true">Ask</span></button>
     <div class="rail-end"><a href="#/help" class="rail-i${active("help") ? " on" : ""}" aria-label="Help" data-tip="Help"${active("help") ? ' aria-current="page"' : ""}>${icon("help")}<span class="rail-l" aria-hidden="true">Help</span></a><a href="#/settings" class="rail-i${active("settings") ? " on" : ""}" aria-label="Settings" data-tip="Settings">${icon("settings")}<span class="rail-l" aria-hidden="true">Settings</span></a>
       <a href="#/staff/${encodeURIComponent(u.name)}" class="me" aria-label="Your profile: ${esc(u.name)}, ${role.label}" data-tip="${esc(u.name)} · ${role.label}">${meFace(u)}<i>${esc(role.label.split(" ").map((w) => w[0]).join(""))}</i></a></div>`;
@@ -298,8 +299,17 @@ document.addEventListener("click", (e) => {
     const u = user(), role = ROLES[u.role] ?? ROLES.manager;
     tabSheet("More", `<button type="button" class="tb-row search-btn">${icon("search")}<span><b>Search</b><span>People, notes, proofs and flags</span></span></button>` + sheetRow(`#/staff/${encodeURIComponent(u.name)}`, icon("person"), "Your profile", role.label)
       + moreItems(u.role, role.rail).map((k) => sheetRow(ITEMS[k].href, icon(k === "home" ? "board" : ITEMS[k].icon ?? k), k === "home" ? "Today" : ITEMS[k].label, k === "chats" && chatUnread ? `${chatUnread} unread` : "")).join("")
+      + (canAdd() ? `<button type="button" class="tb-row tenant-links" aria-haspopup="dialog">${icon("link")}<span><b>Pages for tenants</b><span>Open or copy a link to share</span></span></button>` : "")
       + sheetRow("#/settings", icon("settings"), "Settings") + sheetRow("#/help", icon("help"), "Help"));
   }
+});
+// Pages a tenant opens on their own phone. No sign-in is needed to read them.
+const TENANT_PAGES = [["/support.html", "Get support", "Urgent help and trusted information"], ["/my-place.html", "My Week", "Practise planning a week"]];
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".tenant-links")) return;
+  document.querySelectorAll(".tb-sheet, .tb-more[open]").forEach((x) => (x.close ? x.close() : x.removeAttribute("open")));
+  const d = tabSheet("Pages for tenants", TENANT_PAGES.map(([path, name, what]) => `<div class="tb-share"><div><b>${name}</b><span class="muted">${what}</span></div><a class="btn ghost" href="${path}" target="_blank" rel="noopener">Open<span class="sr"> ${name} in a new tab</span></a><button type="button" class="btn ghost" data-copy="${location.origin}${path}"><span data-l>Copy link</span><span class="sr"> to ${name}</span></button></div>`).join("") + `<p class="sr" role="status"></p>`);
+  d.addEventListener("click", (ev) => { const b = ev.target.closest("[data-copy]"); if (b) copyLink(b, b.dataset.copy, (words) => (d.querySelector("[role=status]").textContent = words)); });
 });
 // The More menu in the top bar closes on a click elsewhere, on a choice, or on Escape.
 document.addEventListener("click", (e) => document.querySelectorAll(".tb-more[open]").forEach((d) => (!d.contains(e.target) || e.target.closest(".tb-menu a")) && d.removeAttribute("open")));
