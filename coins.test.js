@@ -39,7 +39,9 @@ test("jars: whatever is moved, tipped out or put back, the money is always all t
   const s = deal(7000, jars); assert.ok(makes(s.table.map((p) => p.v), 1850) && makes(s.table.map((p) => p.v), 2250), "both lines can be reached exactly");
 });
 test("nothing about the money leaves the page, and nothing praises or scores", () => {
-  const src = readFileSync(new URL("./public/myplace/coins.js", import.meta.url), "utf8");
-  assert.doesNotMatch(src, /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|\/api\/|\beval\(/);
-  assert.doesNotMatch(src, /well done|great job|good job|perfect|score/i);
+  for (const f of ["coins", "tiles", "plan"]) {
+    const src = readFileSync(new URL(`./public/myplace/${f}.js`, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|\/api\/|\beval\(/, f);
+    assert.doesNotMatch(src, /well done|great job|good job|perfect|score/i, f);
+  }
 });
