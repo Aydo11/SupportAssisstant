@@ -3,7 +3,7 @@
 import bpy, math, random, json, sys, os
 import numpy as np
 from mathutils import Vector, Matrix, Euler
-OUT = sys.argv[sys.argv.index("--") + 1]; os.makedirs(OUT, exist_ok=True)
+OUT = os.path.abspath(sys.argv[sys.argv.index("--") + 1]); os.makedirs(OUT, exist_ok=True)
 K = 2.5  # picture pixels per drawing pixel
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -46,6 +46,7 @@ BARK = mat("bark", "#5a4534", "#92765a", 7, .9, .85, stretch=(3, 3, .7))
 POT = mat("pot", "#b5623f", "#cc7d55", 4, .25, .75)
 SOIL = mat("soil", "#33251c", "#5a4433", 22, 1, 1)
 LEAVES = [mat(f"leaf{i}", c, d, 14, .15, .5, .25) for i, (c, d) in enumerate([("#4d8a55", "#6aa565"), ("#5f9b5c", "#83b86e"), ("#3f7850", "#5b9862"), ("#74a95f", "#9ac878")])]
+BUD = mat("bud", "#7fb35c", "#b4d982", 12, .1, .5, .3)
 VEIN = mat("vein", "#a9cf8c", rough=.6)
 PETAL = mat("petal", "#e58f62", "#f3b487", 6, .1, .55, .3); PALE = mat("pale", "#f2c4cd", "#fdeef0", 6, .1, .55, .3)
 YOLK = mat("yolk", "#e7b03a", "#f6d56a", 30, .5, .7); STONE = mat("stone", "#cfc6b2", "#ece5d6", 6, .5, .9)
@@ -93,6 +94,12 @@ def base():
 def branch_at(k):  # the same places as branchAt() in growth.js
     f = (k * .618034 + .31) % 1; ang = (f - .5) * 150; wide = abs(ang) / 75; y0 = 150 + wide * 100 + ((k * 37) % 11) - 5; ln = (52 + wide * 66) * .86 ** (k // 10); s, c = math.sin(math.radians(ang)), math.cos(math.radians(ang))
     return (200, y0), (200 + s * ln * .5, y0 - ln * (.3 + .25 * c)), (200 + s * ln, y0 - c * ln)
+def shoots(at, d, size, seed):  # fresh green buds at a tip: they come with the branch, they are not counted as leaves
+    rnd = random.Random(seed); out = []
+    for i in range(5):
+        a = (i - 2) * .52 + rnd.uniform(-.12, .12); q = Vector((d.x * math.cos(a) - d.z * math.sin(a), rnd.uniform(-.35, .1), d.x * math.sin(a) + d.z * math.cos(a))).normalized(); L = size * (1 - abs(i - 2) * .13) * rnd.uniform(.85, 1.1)
+        out.append(tube(f"bud{i}", [at + q * L * t / 9 + Vector((0, 0, .12 * L * (t / 9) ** 2)) for t in range(10)], [L * .19 * math.sin(math.pi * min(1, (t / 9) ** .8 * .96 + .04)) + .001 for t in range(10)], BUD, 10, 0, i))
+    return out
 def limb(k):
     a, b, c = branch_at(k); rnd = random.Random(k + 9); dy = rnd.uniform(-.14, .14); pts, rad = [], []; tp, tr = trunk((Z(a[1]) - .5) / 1.92); r0 = min(max(.022, .052 - k * .002), tr * .8)
     for i in range(26):
@@ -101,7 +108,8 @@ def limb(k):
     o = [tube(f"limb{k}", pts, rad, BARK, 14, .1, k)]
     for j, at in enumerate((11, 17, 21)):
         d = (pts[at + 1] - pts[at]).normalized(); side = Vector((-d.z, 0, d.x)) * (1 if (j + k) % 2 else -1); tip = pts[at] + (d * .8 + side * .75) * (.20 - .04 * j)
-        o.append(tube(f"tw{k}{j}", [pts[at].lerp(tip, t / 7) + Vector((0, 0, .02 * math.sin(t / 7 * 3.1))) for t in range(8)], [.013 * (1 - t / 7) + .004 for t in range(8)], BARK, 8, .05, j))
+        o.append(tube(f"tw{k}{j}", [pts[at].lerp(tip, t / 7) + Vector((0, 0, .02 * math.sin(t / 7 * 3.1))) for t in range(8)], [.013 * (1 - t / 7) + .004 for t in range(8)], BARK, 8, .05, j)); o += shoots(tip, (tip - pts[at]).normalized(), .085, k * 5 + j)
+    o += shoots(pts[-1], (pts[-1] - pts[-3]).normalized(), .10, k * 5 + 4)
     return o
 def leaf(v, u):  # v: which way it points and its green. u: 0 folded bud, 1 open
     n, m = 18, 8; V, F = [], []; fold = math.radians(82 * (1 - u) + 16); curl = 1.9 * (1 - u) + .55; L = .34 * (.22 + .78 * u); W = .115 * (.35 + .65 * u)

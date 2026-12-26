@@ -52,8 +52,8 @@ function twigs(n) {
 // blossoms: support plan goals reached. marks: milestones, drawn as numbered stones (the words are beside the tree).
 export function treeSvg(parts, { seen = null, label = "Tree", blossoms = 0, marks = [] } = {}) {
   const isNew = (k, i) => seen && i >= (Number(seen[k]) || 0) ? ' data-new="1"' : "";
-  const { leaves, branches, flowers } = parts, on = twigs(leaves.length), at = ([x, y], inner) => `<g transform="translate(${x} ${y})">${inner}</g>`;
-  return `<svg class="gt-svg" viewBox="0 0 400 360" role="img" aria-label="${esc(label)}" focusable="false">
+  const { leaves, branches, flowers } = parts, on = twigs(leaves.length), top = leaves.length > 30 || flowers.length > 9 || blossoms > 3 ? 0 : 56, at = ([x, y], inner) => `<g transform="translate(${x} ${y})">${inner}</g>`;
+  return `<svg class="gt-svg" viewBox="0 ${top} 400 ${360 - top}" role="img" aria-label="${esc(label)}" focusable="false">
   <ellipse cx="200" cy="345" rx="66" ry="8" opacity=".2"/>
   ${branches.map((_, k) => { const b = branchAt(k), art = ART.limb[k]; return `<g class="gt-branch" data-at="200 ${b.d.split(" ")[1]}"${isNew("branches", k)}>${art ? part(art) : `<path d="${b.d}" stroke="${BARK}" stroke-width="${b.w}" fill="none" stroke-linecap="round"/>`}</g>`; }).join("")}
   ${part(ART.base[0])}
