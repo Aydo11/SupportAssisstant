@@ -11,7 +11,8 @@ test("the pictures are there and small", () => {
   let all = 0;
   for (const g of GUIDES) { const f = `public/athome/${g.id}.webp`; assert.ok(existsSync(f), f); const n = statSync(f).size; all += n; assert.ok(n <= 250_000, `${f} is ${n}`); }
   assert.ok(all < 1_000_000, `${all} in all`);
-  assert.equal(readdirSync("public/athome").length, GUIDES.length);
+  assert.deepEqual(readdirSync("public/athome").sort(), [...GUIDES.map((g) => `${g.id}.webp`), "door.webp"].sort());
+  assert.ok(statSync("public/athome/door.webp").size <= 60_000, "the sign-in page stays light");
 });
 
 test("steps are few and short, each with a still and words for it, and nobody is told to open or repair anything", () => {

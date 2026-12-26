@@ -1,11 +1,12 @@
 # Renders one "Things at home" guide as a sheet of still pictures (5 across, 4 down, 640x480 each) that the page plays like a flick book.
 # The steps in public/flows/things-at-home.js say which pictures belong to which step.
 # Run: blender --background --factory-startup --python art/athome.py -- public/athome alarm      (or radiator, switch, stoptap)
+# "door" is one still for the sign-in page (styles.css, wide screens only).
 # Add picture numbers to try just those, saved as loose PNG files: ... -- somewhere alarm 0 8 14
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 ARGS = sys.argv[sys.argv.index("--") + 1:]; NAME = ARGS[1]; TRY = [int(a) for a in ARGS[2:]]
-COLS, ROWS, FW, FH = 5, 4, 640, 480; N = COLS * ROWS
+COLS, ROWS, FW, FH = (1, 1, 660, 860) if NAME == "door" else (5, 4, 640, 480); N = COLS * ROWS
 sc.cycles.samples = 64
 
 def ease(t): t = min(1, max(0, t)); return t * t * (3 - 2 * t)
@@ -189,7 +190,36 @@ def stoptap():
         for i, d in enumerate(drops): d.hide_render = f not in ((15, 17), (16, 18))[i]
     return pose, (0, -.1, 1.50), 4.3, 9
 
-pose, centre, width, tilt = {"alarm": alarm, "radiator": radiator, "switch": switch, "stoptap": stoptap}[NAME]()
+def door():  # one still for the sign-in page: an ordinary terraced front door
+    lights(.80); rnd = random.Random(4); BRASS = shiny(mat("brass", "#d3a64a", rough=.25), metal=1); STONE = mat("stone", "#cfc6b4", "#dcd4c4", 5, .05, .85); PAINT = shiny(mat("paint", "#1f6b55", rough=.35), coat=.4)
+    box("mortar", (-1.55, .32, 0), (1.55, .5, 4.0), mat("mortar", "#cdbfa9", rough=.95), .03); L, H = .43, .145
+    bricks = [mat(f"b{i}", a, b, 9, .12, .9) for i, (a, b) in enumerate((("#a9583f", "#b9664a"), ("#9a4d38", "#ad5b42"), ("#b56a4e", "#c0785a")))]
+    for z in range(27):
+        x = -1.55 - (L / 2 if z % 2 else 0)
+        while x < 1.55:
+            a, b = max(x, -1.55), min(x + L, 1.55); x += L
+            for c, d in ((a, min(b, -.80)), (max(a, .80), b)) if z * H < 3.42 else ((a, b),):
+                if d - c > .05: box("brick", (c + .008, .27, z * H + .05), (d - .008, .36, z * H + H + .034), rnd.choice(bricks), .012)
+    box("lintel", (-.98, .20, 3.36), (.98, .40, 3.62), STONE, .03); box("step", (-1.0, -.42, 0), (1.0, .4, .2), STONE, .04); box("path", (-1.55, -.75, -.1), (1.55, .5, .03), mat("path", "#a9a498", "#b8b3a6", 6, .06, .9), .03)
+    for x in (-.80, .69): box("jamb", (x, .16, .2), (x + .11, .4, 3.37), TRIM, .02)
+    box("head", (-.80, .16, 3.26), (.80, .4, 3.37), TRIM, .02); box("bar", (-.72, .18, 2.68), (.72, .4, 2.78), TRIM, .02)
+    glass = shiny(mat("glass", "#ffd98a", rough=.25), coat=.6, glow=.6); box("fan", (-.70, .28, 2.77), (.70, .32, 3.27), glass, .005)
+    for x in (-.24, .24): box("fanbar", (x - .018, .24, 2.77), (x + .018, .3, 3.27), TRIM, .008)
+    box("door", (-.69, .26, .22), (.69, .36, 2.69), PAINT, .015); box("sill", (-.72, .12, .2), (.72, .34, .25), BRASS, .01)
+    for lo, hi in (((-.52, .42), (-.07, 1.10)), ((.07, .42), (.52, 1.10)), ((-.52, 1.42), (-.07, 2.48)), ((.07, 1.42), (.52, 2.48))):
+        box("mould", (lo[0], .235, lo[1]), (hi[0], .3, hi[1]), PAINT, .03); box("panel", (lo[0] + .07, .215, lo[1] + .07), (hi[0] - .07, .3, hi[1] - .07), PAINT, .05)
+    box("post", (-.23, .225, 1.20), (.23, .28, 1.32), BRASS, .02); box("flap", (-.17, .21, 1.235), (.17, .24, 1.285), BRASS, .01)
+    ball("knob", .062, BRASS, (.585, .17, 1.26)); words("8", .30, BRASS, (0, .20, 2.02))
+    box("mat", (-.5, -.36, .2), (.5, .1, .235), mat("mat", "#8a6a44", "#7a5b39", 30, .4, .95), .01)
+    pot = lathe("pot", [(1e-4, 0), (.17, 0), (.23, .34), (.26, .35), (.26, .42), (.21, .42), (.20, .37), (1e-4, .37)], mat("pot", "#c0744f", "#cc8460", 5, .05, .85)); pot.location = (1.22, -.28, .03)
+    leaf = [mat(f"leaf{i}", c, None, 9, 0, .6) for i, c in enumerate(("#3f7d4c", "#568f54", "#2f6a45"))]; bloom = mat("bloom", "#f3efe2", rough=.6)
+    for i in range(170):
+        a, u = rnd.random() * math.tau, rnd.random(); r = .30 * math.sqrt(1 - (2 * u - 1) ** 2); at = Vector((1.22 + r * math.cos(a), -.28 + r * math.sin(a), .70 + .27 * (2 * u - 1)))
+        o = ball("leaf", .07, leaf[i % 3], at, (1, .25, .55)); o.rotation_euler = (rnd.random() * 6, rnd.random() * 6, rnd.random() * 6)
+        if i % 9 == 0: ball("bloom", .035, bloom, at + (at - Vector((1.22, -.28, .7))) * .18)
+    return (lambda f: None), (0, 0, 1.93), 4.25, 6
+
+pose, centre, width, tilt = {"alarm": alarm, "radiator": radiator, "switch": switch, "stoptap": stoptap, "door": door}[NAME]()
 aim(centre, width, tilt); sc.render.resolution_x, sc.render.resolution_y = FW, FH
 sheet = np.zeros((FH * ROWS, FW * COLS, 4), np.float32); part = os.path.join(OUT, f"_{NAME}.png")
 for f in TRY or range(N):
