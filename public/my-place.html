@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F6F3EC">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141C21">
+<title>My Place</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400..700&family=Manrope:wght@600..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/myplace/myplace.css">
+<link rel="stylesheet" href="/myplace/kitchen.css">
+<link rel="stylesheet" href="/myplace/plan.css">
+</head>
+<body>
+<a class="mp-skip" href="#mp-main">Skip to the main part</a>
+<header class="mp mp-top">
+  <div class="mp-top-in"><button type="button" class="mp-brand" data-do="home">My Place</button><button type="button" class="mp-quiet mp-sign" data-do="signin">Sign in</button></div>
+</header>
+<nav class="mp mp-support" aria-label="Support and trusted information"><a href="/support.html"><b>Get support</b> any time. No need to play.</a></nav>
+<main class="mp-body" id="mp-main" tabindex="-1">
+  <noscript><p>My Place needs JavaScript to run. <a href="/support.html">Support and trusted information</a> has help you can use now.</p></noscript>
+</main>
+<div class="mp-sr" id="mp-say" role="status" aria-live="polite"></div>
+<div id="mp-paper"></div>
+<script type="module" src="/myplace/shell.js"></script>
+</body>
+</html>
