@@ -12,6 +12,7 @@ const ICON = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   pen: '<path d="m5 19 1-4L16 5l3 3L9 18z"/>',
   tick: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  down: '<path d="m6 9.5 6 6 6-6"/>',
   look: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.8v.2"/>',
   print: '<path d="M7 9V4h10v5M7 17H4V9h16v8h-3"/><path d="M7 14h10v6H7z"/>',
   swap: '<path d="M4 9h14l-3.5-3.5M20 15H6l3.5 3.5"/>',
@@ -58,7 +59,8 @@ export function openPlan(root, { home = null, onSave, onDelete, onBack, onRehear
   let plan = home?.plan ? structuredClone(home.plan) : fresh(), stored = !!home?.plan, kept = JSON.stringify(plan);
   // step + queue: questions asked in a row (first time, or bringing an old plan up to date). No step: one thing opened from the plan.
   let setup = !stored, queue = setup ? SETUP.slice(1) : [], step = setup ? SETUP[0] : null, screen = "", item = null, change = null;
-  let err = null, typed = {}, saving = false, saveErr = "", pick = 0, shown = null, first = true, opener = "", flexOnly = false, listed = false;
+  let err = null, typed = {}, saving = false, saveErr = "", pick = 0, shown = null, first = true, opener = "", flexOnly = false;
+  const open = new Set(); // the parts of the plan they have opened out
   // The wallet and the days on this screen, and the jars as they last stood, so the next picture can move on from there.
   let parts = [], amt = null, days = null, touched = false, own = false, stood = null;
 
@@ -246,6 +248,7 @@ export function openPlan(root, { home = null, onSave, onDelete, onBack, onRehear
     const end = (words, p) => `<p class="pl-dayend${p < 0 ? " pl-note" : ""}"><span>${p < 0 ? `${icon("look")}Short by` : words}</span><b class="pl-num">${money(p)}</b></p>`;
     const add = (w, act, k = "") => `<li><button type="button" class="pl-row pl-add" data-do="${act}" data-k="${k}">${icon("plus")}<span class="pl-row-w">${esc(w)}</span></button></li>`;
     const offer = (act, i, w) => `<button type="button" class="pl-btn pl-pick" data-do="${act}">${icon(i)}<span>${w}</span></button>`;
+    const fold = (k, w) => `<button type="button" class="pl-quiet pl-more" data-do="fold" data-k="${k}" aria-expanded="${open.has(k)}">${icon("down")}${w}</button><div class="pl-in-fold${open.has(k) ? "" : " pl-shut"}">`;
     return `<div class="pl-result"><div class="pl-col">
       <section class="pl-hero${b.available.pence < 0 ? " pl-note" : ""}">${empty ? "" : `<img class="ti-pic pl-jar" alt="" src="${jarArt({ pieces: pieces(Math.max(0, b.available.pence)), full: Math.max(1, b.start, ...b.rows.map((r) => r.sure)) }).toDataURL()}">`}<div>${empty ? `${heading("Your plan is ready to fill in")}<p>Start with what you have now. Add the rest when you like.</p><button type="button" class="pl-btn pl-main" data-do="edit-now">Put in what I have now</button>`
         : `<h2 tabindex="-1"><span class="pl-money">${money(b.available.pence)}</span> <span class="pl-after">${b.available.pence < 0 ? "short" : "available"} ${beforeNext(b)}</span></h2>
@@ -254,17 +257,17 @@ export function openPlan(root, { home = null, onSave, onDelete, onBack, onRehear
         <div class="pl-readout"></div><button type="button" class="pl-btn pl-pick" data-do="try" data-v="spend">${pic("money")}<span>What if I spend some money?<small>Pick it up and drop it on a day</small></span></button>
         ${s ? "" : `<p class="pl-lowest">${icon("tick")}<span>Enough every day. The lowest is ${money(b.lowest.pence)}, on ${longDay(b.lowest.date)}.</span></p>`}</section>`}
       ${s ? `<section class="pl-card pl-short"><h3>${icon("look")}<span>${money(s.pence)} short on ${longDay(s.date)}</span></h3><p class="pl-lead">${s.most > s.pence ? `The most you would be short is <b>${money(s.most)}</b>, on ${longDay(s.mostDate)}.` : "There isn't enough for everything in your plan that day."}</p>
-        ${hit.length ? `<p>This affects:</p><ul class="pl-affects">${hit.slice(0, 6).map((x) => `<li><span>${label(x)}, ${shortDay(x.date)}</span><span class="pl-num">${money(x.pence)}</span></li>`).join("")}${hit.length > 6 ? `<li>and ${hit.length - 6} more, in the list below</li>` : ""}</ul>` : ""}
+        ${hit.length ? `<p>This affects:</p><ul class="pl-affects">${hit.slice(0, 6).map((x) => `<li><span>${label(x)}, ${shortDay(x.date)}</span><span class="pl-num">${money(x.pence)}</span></li>`).join("")}${hit.length > 6 ? `<li>and ${hit.length - 6} more, in the list</li>` : ""}</ul>` : ""}
         ${s.back ? `<p>There is enough again on ${longDay(s.back)}.</p>` : ""}${b.shortHoped ? "" : "<p>If the money you're not sure about comes, there is enough every day.</p>"}
         <div class="pl-offers">${offer("check", "pen", "Check my figures")}${offer("flex", "swap", "Look at things that could move or change")}${onAsk ? offer("question", "plus", "Save a question for my support worker") : ""}<a class="pl-quiet" href="/support.html" target="_blank" rel="noopener">${icon("friends")}<span>Get support (opens a new page)</span></a></div></section>` : ""}
-      ${empty ? "" : `<section class="pl-card pl-listed"><button type="button" class="pl-quiet pl-more" data-do="list" aria-expanded="${listed}">${listed ? "Close the list" : "See it as a list"}</button><div class="${listed ? "" : "pl-shut"}"><h3>What happens when</h3><p class="pl-hint">${SAME_DAY}</p><ol class="pl-days">${busy[0]?.date === plan.from ? "" : `<li><h4>${shortDay(plan.from)}</h4><div>${end("Start with", b.start)}</div></li>`}
+      ${empty ? "" : `<section class="pl-card pl-fold">${fold("list", "See it as a list")}<h3>What happens when</h3><p class="pl-hint">${SAME_DAY}</p><ol class="pl-days">${busy[0]?.date === plan.from ? "" : `<li><h4>${shortDay(plan.from)}</h4><div>${end("Start with", b.start)}</div></li>`}
         ${busy.map((r) => `<li><h4>${shortDay(r.date)}</h4><div>${r.date === plan.from ? end("Start with", b.start) : ""}<ul>${r.in.map((x) => line(x, true)).join("")}${r.out.map((x) => line(x)).join("")}</ul>${end("Left", r.sure)}${r.hoped !== r.sure ? `<p class="pl-ifall">${money(r.hoped)}${r.hoped < 0 ? " short" : ""} if all the money comes</p>` : ""}</div></li>`).join("")}</ol></div></section>`}
     </div><div class="pl-side">
       ${empty ? "" : `<div class="pl-try">${offer("whatif", "swap", "Move or change something<small>Try it first</small>")}${offer("aside", "jar", `Set some aside<small>${plan.aside ? `${money(plan.aside)} now` : "Only if you want to"}</small>`)}</div>`}
-      <section class="pl-card pl-figures"><h3 tabindex="-1" id="pl-figs">My figures</h3><ul class="pl-rows">${row("edit-now", "Money now", "", money(plan.now), "pen", "", "", "money")}${row("edit-until", "Lasting until", "", shortDay(plan.until), "pen", "", "", "date")}</ul>
+      <section class="pl-card pl-figures pl-fold">${empty ? "<div>" : fold("figs", "Look at my figures")}<h3 tabindex="-1" id="pl-figs">My figures</h3><ul class="pl-rows">${row("edit-now", "Money now", "", money(plan.now), "pen", "", "", "money")}${row("edit-until", "Lasting until", "", shortDay(plan.until), "pen", "", "", "date")}</ul>
         <h4>Money in</h4><ul class="pl-rows">${rows("income")}${add("Add money coming in", "add", "income")}</ul>
         <h4>${esc(chargeName)}</h4><ul class="pl-rows">${c ? row("edit-charge", chargeName, [`${cap(often(c.every))}, ${c.paid ? "paid for" : "due"} ${shortDay(c.next)}`, c.from === "record" && record?.source && `from ${record.source}`, included && included.replace(/ is included$/, " included").toLowerCase()].filter(Boolean).join(" · "), money(c.pence), "pen", "", "", "charge") : add("Add my service charge", "edit-charge")}</ul>
-        <h4>What matters to me</h4><ul class="pl-rows">${rows("spend")}${add("Add something", "add", "spend")}</ul></section>
+        <h4>What matters to me</h4><ul class="pl-rows">${rows("spend")}${add("Add something", "add", "spend")}</ul></div></section>
       <section class="pl-card pl-keep">${keepBar()}</section></div></div>`;
   }
   function keepBar() {
@@ -431,7 +434,7 @@ export function openPlan(root, { home = null, onSave, onDelete, onBack, onRehear
     own: () => { const q = screen === "question"; own = q || !own; draw({ focus: own ? q ? "#pl-question" : "#pl-label" : "[data-do=own]" }); },
     ask: (_, v) => { typed.question = v; own = false; draw({ focus: `[data-do=ask][data-v="${CSS.escape(v)}"]` }); },
     part: (k) => { item.one = k; go("item"); },
-    list: () => { listed = !listed; const b = view.querySelector("[data-do=list]"); b.nextElementSibling.classList.toggle("pl-shut", !listed); b.setAttribute("aria-expanded", listed); b.textContent = listed ? "Close the list" : "See it as a list"; },
+    fold: (k) => { open.has(k) ? open.delete(k) : open.add(k); const b = view.querySelector(`[data-do=fold][data-k=${k}]`), on = open.has(k); b.setAttribute("aria-expanded", on); b.nextElementSibling.classList.toggle("pl-shut", !on); },
     paid: (v) => { apply({ charge: { ...plan.charge, paid: v === "true" } }, v === "true" ? "Marked as paid." : "Still to pay."); next(); },
     edit: (l, id) => startItem(l, { from: find(l, id), back: screen }),
     try: (_, l) => startItem(l, { back: screen, preview: true }),
@@ -453,7 +456,7 @@ export function openPlan(root, { home = null, onSave, onDelete, onBack, onRehear
     "no-aside": () => showChange({ aside: null }, "aside"),
     use: () => { apply(change, "Your plan is changed."); go("result"); },
     "leave-it": () => { go("result"); say("Nothing changed."); },
-    check: () => { const h = view.querySelector("#pl-figs"); h.focus({ preventScroll: true }); h.scrollIntoView({ block: "start" }); },
+    check: () => { if (!open.has("figs")) DO.fold("figs"); const h = view.querySelector("#pl-figs"); h.focus({ preventScroll: true }); h.scrollIntoView({ block: "start" }); },
     question: () => go("question"),
     rehearse: () => go("rehearse"),
     print: () => window.print(),

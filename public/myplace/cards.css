@@ -58,7 +58,7 @@
 .cd-quote{font-weight:650}
 @media(max-width:30rem){.cd .cd-btn:not([data-show]){width:100%}}
 @media(prefers-reduced-motion:reduce){.cd *{transition-property:background-color!important}.cd-btn:active,.cd-quiet:active{transform:none}}
-@media print{html.cd-printing body *{visibility:hidden}html.cd-printing .cd-paper,html.cd-printing .cd-paper *{visibility:visible;color:#000}html.cd-printing .cd-paper{position:absolute;inset:0 0 auto;background:none}}
+@media print{html.cd-printing body>:not(#mp-paper):has(.cd-paper){display:block!important}html.cd-printing body *{visibility:hidden}html.cd-printing .cd-paper,html.cd-printing .cd-paper *{visibility:visible;color:#000}html.cd-printing .cd-paper{position:absolute;inset:0 0 auto;background:none}}
 
 /* Building a card from pictures */
 .cd-parts{display:grid;gap:10px}
