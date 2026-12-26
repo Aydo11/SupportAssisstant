@@ -61,7 +61,7 @@ import { dueOf } from "./public/rmssteps.js";
 import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword, passwordProblem, usernameProblem, callerOf, addressCheck, addressFail, MAX_FAILS, LOCK_MS } from "./auth.js";
 import { secretKey, policyOf, required, POLICIES, startSetup, confirmSetup, useCode, clearTwoStep } from "./twostep.js";
 import { checkElaborate, elabInput, shortAsks, stripAdded, worryLines } from "./public/aicore.js";
-import { sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, rmsOnly, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, nextVisitDate, bookedVisit, gapQuestions, minsSince, signReminders, checkModeOf, notSaid, notSaidLine } from "./public/timeline.js";
+import { fewWords, daysBetween, sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, rmsOnly, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, nextVisitDate, bookedVisit, gapQuestions, minsSince, signReminders, checkModeOf, notSaid, notSaidLine } from "./public/timeline.js";
 import { gatherProblems } from "./public/fixlist.js";
 import { AREAS, flagged, unrated, answersText, checkDraft, cleanForms, signProblems, toAssessment, highRisks } from "./public/riskq.js";
 import { checkUpload, prefill, checkRead, checkSave, fileForms, settleRead, MAX_FORMS } from "./intake.js";
@@ -329,6 +329,11 @@ const bad = (message) => { throw Object.assign(new Error(message), { status: 400
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? "");
 const PAPER_REASON = "Paper sheet: no signal";
+// A log or missed visit written up more than 48 hours later says so in its own words: today's date, the author and the reason.
+const writtenLate = (date, by, why) => (daysBetween(date, todayIso()) > 2 ? `LATE ENTRY – written ${todayIso()} by ${by}. Reason it is late: ${String(why ?? "").trim().slice(0, 200) || "not given"}` : "");
+// Jobs where the AI writes or reads something: each one goes on the AI activity log, next to the assistant's own entries (airoutes.js).
+const AI_JOBS = { "/api/prepare": "Get ready for a visit", "/api/write": "Session note from the worker's answers", "/api/draft/extra": "Session note written again", "/api/tell": "Sorted what the worker said into boxes", "/api/elaborate": "Elaborate on the worker's words", "/api/guide": "Session guide", "/api/suggest-steps": "Ideas for next steps", "/api/build-focus": "Session on a topic the worker wrote", "/api/build-focus/deepen": "Make a topic deeper",
+  "/api/handout": "Sheet for the resident", "/api/plan": "Weekly plan", "/api/audit": "Whole-file audit", "/api/welfare/draft": "Welfare check write-up", "/api/weekly/summary": "Weekly report summary", "/api/guided/questions": "Risk assessment questions", "/api/guided/draft": "Risk assessment draft", "/api/intake/read": "Read a form for a new resident", "/api/rms-steps/suggest": "Ideas for RMS steps" };
 const LATE = "It is more than 48 hours since this session started, so the normal note can no longer be written. Write a LATE ENTRY with the reason instead.";
 // The session is stamped by the server when it starts; the note must follow within 48 hours.
 // Autosaved typing of an open session (POST /api/typing). Not a note: it never goes into notes, audits, exports or counts.
@@ -919,10 +924,10 @@ const routes = {
     const a = b.attempt ? cleanAttempt(b.attempt, todayIso()) : null, mode = SHORT[a?.kind]?.mode ?? (MISSED_MODES.includes(b.mode) ? b.mode : "No Access"); // declined or moved: never support, always one of the two missed modes
     if (!worker || (!reason && !a)) bad("Add your name and what happened.");
     const was = bookedVisit(view(r)), notes = allNotes(r), inRow = missedInRow([...notes, { date, title: "Missed visit", createdAt: new Date().toISOString() }]), noteId = nextNoteId(r);
-    const text = a ? `Missed visit (${mode}): ${attemptNote(a, r.name.split(" ")[0], { inRow, line: reason })}` : `Missed visit (${mode}): ${reason}`;
+    const text = a ? `Missed visit (${mode}): ${attemptNote(a, r.name.split(" ")[0], { inRow, line: reason })}` : `Missed visit (${mode}): ${reason}`, late = writtenLate(date, worker, b.lateReason);
     const why = tellsManager(a ?? {}, inRow) && [a?.worries.length && `worries: ${a.worries.map((k) => WORRIES.find((x) => x[0] === k)[1].toLowerCase()).join(", ")}`, inRow >= 3 && `missed ${inRow} visits in a row`].filter(Boolean).join("; ");
     const managerTold = why ? tellManager(r, noteId, "Missed visit", `${a ? (a.kind ? SHORT[a.kind].say : `no answer at ${a.arrived}`) : reason} (${why}).${a ? ` ${nextLabel(a)} ${ukDate(a.next.date)}.` : ""}`, worker) : null;
-    state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: mode, supportType: type, title: "Missed visit", text, ...signed(worker),
+    state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), worker, contact: mode, supportType: type, title: "Missed visit", text: late ? `${text} ${late}.` : text, ...signed(worker),
       inRow, managerTold, ...(a && { attempt: a, nextSteps: [{ text: `${nextLabel(a)}: ${a.next.how.toLowerCase()}`, due: a.next.date, who: worker }] }),
       rms: rmsRow({ date, type, mode, followUp: a?.next.date, details: text, by: worker }) });
     if (a?.kind === "moved" && was) bookVisit(r, { date: a.next.date, time: was.time }, me); // the booking moves too, at the same time of day
@@ -1756,7 +1761,7 @@ const routes = {
     const text = [`${t.name}.`, f.text && `What happened: ${f.text}`, f.condition && `Room condition: ${f.condition}`, f.repairs && `Repairs needed: ${f.repairs}`,
       f.reason && `Reason: ${f.reason}`, licence, f.toldWho && `Told: ${f.toldWho} on ${ukDate(f.toldWhen)}`, f.reference && `Reference: ${f.reference}`,
       risks.length && `Risk: ${risks.join(", ")}`, f.outcome && `What came out of it: ${f.outcome}`, f.proof && `Proof: ${f.proof}`, letter && `Letter: ${str(letter.name, 80)}`,
-      followUp && `Follow-up: ${ukDate(followUp)}, ${me.name}`].filter(Boolean).map(dot).join(" ");
+      followUp && `Follow-up: ${ukDate(followUp)}, ${me.name}`, writtenLate(date, me.name, b.lateReason)].filter(Boolean).map(dot).join(" ");
     const noteId = nextNoteId(r), managerTold = t.alert ? tellManager(r, noteId, t.name, f.text, me.name) : null;
     state(r.id).notes.push({ date, created: todayIso(), createdAt: new Date().toISOString(), ...signed(me.name), worker: me.name, contact: mode, supportType: t.name, title: t.name,
       text, risks, outcomeText: f.outcome, proof: f.proof, entry: { ...f, licence }, managerTold, followUps: [], nextSteps: followUp ? [{ text: `Follow up the ${t.name.toLowerCase()}`, due: followUp, who: me.name }] : [],
@@ -1948,7 +1953,7 @@ const routes = {
     const visit = "safeguarding" in b ? `\nABOUT THE VISIT: ${b.start ? `started ${b.start}` : "[start NOT GIVEN]"}, ${b.duration || "[length NOT GIVEN]"}, ${b.how || "in person"}, at ${line(b.location) || "[place NOT GIVEN]"}. Who was there: ${line(b.present) || "[NOT GIVEN]"}.${b.interpreter ? ` Interpreter: ${line(b.interpreter)}.` : ""}
 HOW THE RESIDENT PRESENTED (worker's observation): ${[...(b.presented || []), line(b.presentedNote)].filter(Boolean).join("; ") || "[NOT GIVEN]"}
 ROOM OR HOME: ${line(b.home) || "[NOT GIVEN]"}
-SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.safeguardingNote)}${concernSent(s.flags, sess.date, ukDay, ukTime)}` : worryLines([b.words, b.wentWell, b.summary, b.outcome, ...(b.answers ?? []).map((a) => a?.a)]).length ? "The worker tapped No worries, but words typed today may be a worry. Say nothing about whether there were concerns; ask who was told, and when" : "No concerns today"}
+SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.safeguardingNote)}${concernSent(s.flags, sess.date, ukDay, ukTime)}` : worryLines([b.words, b.wentWell, b.summary, b.outcome, ...(b.answers ?? []).map((a) => a?.a)]).length ? "Something said today may be a worry (see the resident's words)" : "No concerns today"}
 TIME ON EACH ACTIVITY: ${(b.timeOn || []).filter((t) => t.what).map((t) => `${line(t.what)}${+t.mins ? ` (${+t.mins} minutes)` : ""}`).join("; ") || "[NOT GIVEN]"}
 WHAT THE RESIDENT DID THEMSELVES: ${line(b.residentDid) || "[NOT GIVEN]"}
 BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[NOT GIVEN]"}` : ""; // notDone: steps not done today, from the session screen
@@ -2003,11 +2008,12 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     draft.suggested.push(...carryAsks(draft.input, { first, worker: b.worker || r.worker, nextSession: nextVisitDate(view(r), sess.date), steps: [...(b.nextSteps || []), ...draft.suggested], was: s.draft?.suggested })); // unfinished things, and who checks on them soon
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
     draft.rmsOnly = rmsOnly(note.rmsDetails, note.sections, [note.nextStep, ...(b.nextSteps || []).map((x) => `${x.text} ${x.who}`), ...(b.answers || []).map((a) => a.q)].join(" ")); // lines only in the full note: shown to check, so both copies say the same
-    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: typedWords(b), sources: `${input}\n${todayIso()}`,
+    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: typedWords(b), typed: [...typedWords(b), String(b.residentDid ?? "")], today: `${JSON.stringify(b)} ${r.name} ${s.prep?.choice?.title ?? ""} ${(r.goals ?? []).map((g) => g.text ?? g).join(" ")}`, sources: `${input}\n${todayIso()}`,
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
     // What the worker already answered about a worry in this visit stays when the note is written again (added by code, never the AI).
     if (s.draft?.worryAnswers?.length) {
       draft.worryAnswers = s.draft.worryAnswers;
+      if (s.draft.notConcern) draft.notConcern = s.draft.notConcern;
       const told = b.safeguarding === "concern" ? [] : draft.worryAnswers.filter((t) => !note.sections.some((x) => x.text.includes(t))); // a concern's answers are in its own note already
       if (told.length) {
         const sec = note.sections.find((x) => /^safeguarding/i.test(x.heading));
@@ -2080,11 +2086,13 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
   "POST /api/approve": (r, b, _, me) => {
     const s = state(r.id), nextVisit = b.book?.date && ROUTE_ROLES["POST /api/book"].includes(me.role) ? cleanBooking(b.book) : null; // checked before anything is saved
     if (!s.draft) throw Object.assign(new Error("No draft to approve."), { status: 400 });
+    if (openSession(s).worker && openSession(s).worker !== me.name) throw Object.assign(new Error(`${openSession(s).worker} did this visit, so only ${openSession(s).worker} can sign the note.`), { status: 403 });
     // The page sends the note it is showing. Changed since (another tab or person): they must read it before their name goes on it.
     if (b.seen && b.seen !== JSON.stringify([s.draft.note, s.draft.suggested ?? []])) throw Object.assign(new Error("This note was changed after you opened it. Read it again, then sign."), { status: 409, extra: { changed: true } });
     if (s.draft.auditStale) throw Object.assign(new Error("The note was changed and has not been checked again yet. Reload this page to check it, then sign."), { status: 400 });
     if (s.draft.audit.rag === "RED") throw Object.assign(new Error("A RED note cannot be approved. Fix the listed items first."), { status: 400 });
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
+    b.signedBy = me.name; // their own name goes on it, whatever the page sent
     const sess = openSession(s), i = s.draft.input, str = (x) => String(x ?? "").trim().slice(0, 300);
     const nextSteps = agreedSteps({ ...s.draft, input: { nextSteps: Array.isArray(i.nextSteps) ? i.nextSteps : [] } }).map((x) => ({ text: str(x.text), due: isDate(x.due) ? x.due : "", who: str(x.who), idea: ideaOf(x.idea), ...(sizeOf(x.size) && { size: sizeOf(x.size) }), ...(str(x.ask) && { ask: str(x.ask) }) })); // ask: a shared activity's follow-up question
     const tenantSig = tenantSigOf(b.tenantSig, i.how), first = r.name.split(" ")[0];
@@ -2128,6 +2136,11 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     });
     const rem = sess.signReminded && (store._todos?.[sess.worker] ?? []).find((t) => t.id === sess.signReminded.todoId);
     if (rem) Object.assign(rem, { done: true, doneAt: new Date().toISOString() }); // the reminder is done: the note is signed
+    // Possible worries the worker said were not a concern: a second pair of eyes. Only a manager can close this.
+    if (s.draft.notConcern?.length && i.safeguarding !== "concern") {
+      const words = [...new Set((s.flags ?? []).filter((f) => f.type === "safeguarding" && f.status === "resolved" && ["draft", noteId].includes(f.noteId)).map((f) => f.line || f.text).filter(Boolean))].join(" / ").slice(0, 300);
+      (s.flags ??= []).push({ id: `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, noteId, source: "second-look", type: "safeguarding", text: "", reason: `Check you agree this is not a concern.${words ? ` The note says: "${words}".` : ""} ${me.name} said: "${s.draft.notConcern.join(" ").slice(0, 300)}"`, by: me.name, role: me.role, at: new Date().toISOString(), status: "open", alert: "Team manager" });
+    }
     // The roadmap after the session: the week is done (with proof or talk only, from its notes). If they chose something else,
     // the planned topic moves later (a new plan version), and a 5+ risk that would wait too long gets a check-in next week.
     if (stop && !followed) {
@@ -2553,12 +2566,14 @@ routes["POST /api/draft/answer"] = async (r, b) => {
   if (!heading) bad("Unknown part of the note.");
   const text = String(b.text ?? "").replace(/\s+/g, " ").trim().slice(0, 1000);
   if (!text) bad("Type your answer first.");
+  if (b.key === "safeguarding" && !fewWords(text)) bad("Say a bit more: what was the worry, and what did you do about it?");
   const i = d.input, sec = d.note.sections.find((s) => s.heading.toLowerCase().startsWith(heading.toLowerCase()));
   // A worry was looked at. A concern: the app's own "no concerns today" goes from the rest of the note, before the answer joins it. Never inside
   // quote marks (their words stay exact), and never "no concerns about rent". Not a concern: the check stands, with the worker's reason beside it.
   if (b.key === "safeguarding") {
     d.worryAnswers = [...(d.worryAnswers ?? []), text];
     const worry = ["concern", "none"].includes(b.worry) ? b.worry : /\bnot a (?:safeguarding )?(?:concern|worry)\b/i.test(text) ? "none" : "concern";
+    if (worry === "none") (d.notConcern ??= []).push(text); // a manager looks at it again after signing
     if (worry === "concern" && i.safeguarding === "none" && (b.worry || (state(r.id).flags ?? []).some((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "resolved"))) {
       const NONE = /\b(?:there (?:were|was) )?no (?:safeguarding (?:concerns?|worries)|(?:concerns?|worries)(?= today| (?:were |was )?(?:raised|noted)))(?: (?:were|was))?(?: raised| noted)?(?: today)?|(?<=safeguarding(?: check)?: )no (?:concerns?|worries)/gi;
       const fixNone = (t, own) => String(t ?? "").split(/("[^"\n]*"|“[^”\n]*”)/).map((x, k) => (k % 2 ? x : x.replace(NONE, own ? "A worry came up today" : "a worry was looked at today, see Safeguarding"))).join("");
@@ -3065,7 +3080,9 @@ createServer((req, res) => used.run(new Set(), async () => {
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
       if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/form-words", "/api/form-pack", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/login/code", "/api/twostep/start", "/api/twostep/confirm", "/api/twostep/off", "/api/setup", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary", "/api/lone/extend", "/api/lone/end", "/api/lone/help", "/api/lone/location", "/api/lone/respond"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
-      return send(200, await handler(resident, body, url, me, res));
+      const answer = await handler(resident, body, url, me, res);
+      if (AI_JOBS[url.pathname]) (store._aiLog ??= []).push({ at: new Date().toISOString(), who: me.name, role: me.role, action: "write", what: AI_JOBS[url.pathname], outcome: "shown to the worker to check", residentId: resident?.id ?? "" }), save();
+      return send(200, answer);
     }
     if (url.pathname === "/sw-files.json") return send(200, ["/", ...[...readdirSync(join(ROOT, "public")), ...readdirSync(join(ROOT, "public/flows")).map((f) => `flows/${f}`), ...readdirSync(join(ROOT, "public/redesign")).map((f) => `redesign/${f}`)].filter((f) => TYPES[extname(f)]).map((f) => `/${f}`), ...Object.keys(PDFJS)]); // what the service worker keeps for no signal (sw.js); flows/ holds the extra activity topics, redesign/ the page styles
     if (PDFJS[url.pathname]) { res.writeHead(200, { "content-type": TYPES[".mjs"], "cache-control": "no-cache" }); return res.end(readFileSync(join(ROOT, "node_modules/pdfjs-dist", PDFJS[url.pathname]))); }

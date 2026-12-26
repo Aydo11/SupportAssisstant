@@ -246,3 +246,40 @@ test("server: in Word counts mode the word minimums still block signing", async 
   assert.equal(a.status, 400, a.text);
   assert.match(a.json.error, /more about what you did|more word/);
 });
+
+test("a possible worry the worker says is nothing goes to a manager, and only a manager can close it, with a reason", async () => {
+  await call("alex.reid", "/api/settings", { checkMode: "facts" });
+  const who = "robin", body = { ...scenario("kit"), id: who, summary: "We rang the bank together about a card. Robin said his cousin takes his bank card and hits him.", residentDid: "Robin read the bank's number out and answered their questions", outcome: "The bank is sending a new card by Friday", stepResults: [], followUps: [], safeguarding: "none" };
+  await call("jo.bloggs", "/api/start", { id: who });
+  const w = await call("jo.bloggs", "/api/write", body);
+  assert.equal(w.status, 200, w.text);
+  assert.doesNotMatch(w.text, /Say nothing about whether/); // our note to the AI never reaches the record
+  const flags = async () => (await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === who).flags, open = (await flags()).filter((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "open");
+  assert.ok(open.length);
+  assert.equal((await call("jo.bloggs", "/api/flags/resolve", { id: who, flagId: open[0].id, note: "no" })).status, 400);
+  const why = "Robin was joking about his cousin";
+  for (const f of open) await call("jo.bloggs", "/api/flags/resolve", { id: who, flagId: f.id, note: why });
+  assert.equal((await call("jo.bloggs", "/api/draft/answer", { id: who, key: "safeguarding", worry: "none", text: "no" })).status, 400);
+  let d = (await call("jo.bloggs", "/api/draft/answer", { id: who, key: "safeguarding", worry: "none", text: why })).json;
+  for (let i = 0; i < (d.suggested ?? []).length; i++) d = (await call("jo.bloggs", "/api/suggested", { id: who, i, op: "remove" })).json;
+  const sign = { id: who, readBack: { ok: true }, tenantSig: { reason: "Did not want to sign today" } };
+  const other = await call("sam.patel", "/api/approve", { ...sign, signedBy: "Sam Patel" });
+  assert.equal(other.status, 403, other.text); // nobody signs for the person who did the visit
+  const a = await call("jo.bloggs", "/api/approve", { ...sign, signedBy: "Somebody Else" });
+  assert.equal(a.status, 200, a.text);
+  const look = (await flags()).find((f) => f.source === "second-look");
+  assert.equal(look.status, "open"); assert.match(look.reason, /hits him/); assert.match(look.reason, /was joking/); assert.equal(look.noteId, a.json.noteId); assert.equal(look.by, "Jo Bloggs");
+  assert.equal((await call("jo.bloggs", "/api/flags/resolve", { id: who, flagId: look.id, note: "It is all fine now" })).status, 400);
+  assert.equal((await call("sam.patel", "/api/flags/resolve", { id: who, flagId: look.id })).status, 400);
+  assert.equal((await call("sam.patel", "/api/flags/resolve", { id: who, flagId: look.id, note: "Rang Robin, they are safe" })).status, 200);
+  await call("alex.reid", "/api/flags/resolve", { id: who, flagId: look.id, note: "Written over by someone else" });
+  const shut = (await flags()).find((f) => f.id === look.id);
+  assert.deepEqual([shut.resolvedBy, shut.note], ["Sam Patel", "Rang Robin, they are safe"]);
+});
+
+test("a log written days later says LATE ENTRY, with who, when and why", async () => {
+  const late = addDays(localIso(), -20), e = await call("jo.bloggs", "/api/entry", { id: "robin", type: "General", date: late, mode: "In Person", text: "Dropped off a food parcel from the hub.", lateReason: "Two weeks off sick" });
+  assert.equal(e.status, 200, e.text);
+  const n = (await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === "robin").notes.find((x) => x.id === e.json.noteId);
+  assert.match(n.text, new RegExp(`LATE ENTRY – written ${localIso()} by Jo Bloggs\\. Reason it is late: Two weeks off sick`));
+});

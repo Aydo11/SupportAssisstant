@@ -13,7 +13,7 @@ import { stopsFor } from "./public/journey.js";
 import { cleanPage, pageLabel, helpLines, missingBox, stepInfo, OVERSIGHT, MAX_BOXES, promptFacts } from "./public/pagectx.js";
 import { GUIDES, matchGuide, fill } from "./public/help.js";
 import { gatherProblems } from "./public/fixlist.js";
-import { signProblem, TIMING, agreedSteps } from "./public/timeline.js";
+import { signProblem, TIMING, agreedSteps, fewWords } from "./public/timeline.js";
 import { WELFARE_TAPS, cleanTaps, welfareAnswers, sameAsLast, sameLine } from "./public/welfare.js";
 import { cleanAiAdvice, aiWorthAsking } from "./public/advice.js";
 import { pickKind } from "./public/material.js";
@@ -184,7 +184,13 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
       if (!f) bad("That flag is not on file.");
       if (!["worker", "manager", "auditor", "admin"].includes(who.role)) bad("Only staff who write in files can resolve flags.");
       mustOpen(r, who);
-      Object.assign(f, { status: "resolved", resolvedBy: who.name, resolvedAt: new Date().toISOString(), note: String(b.note ?? "").slice(0, 300) });
+      if (f.status === "resolved") return f; // closed once: who closed it, when and why are never written over
+      const note = String(b.note ?? "").trim().slice(0, 300);
+      if (f.type === "safeguarding") {
+        if (f.noteId !== "draft" && !["manager", "auditor", "admin"].includes(who.role)) bad("Only a manager can close a safeguarding worry.");
+        if (!fewWords(note)) bad("Say what was done about this worry, in a few words.");
+      }
+      Object.assign(f, { status: "resolved", resolvedBy: who.name, resolvedAt: new Date().toISOString(), note });
       save();
       return f;
     },

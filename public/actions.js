@@ -153,7 +153,7 @@ export function todoView(el, r, reload) {
       actions: (x.source === "audit" ? btn("finish", "Mark done", false, "check") : btn("done", "Done", false, "check") + btn("drop", "Drop")),
       audit: (canManage() ? btn("task", "Set as task", false, "add") : btn("add", "Add action", false, "add")) + btn("late", "Late entry") + btn("done", "Done") + btn("drop", "Drop"),
       talk: btn("proof", "Add proof", false, "camera") + btn("late", "Late entry"),
-      flags: btn("late", "Late entry", false, "note") + (canFlag() ? btn("resolve", "Resolve") : ""),
+      flags: btn("late", "Late entry", false, "note") + (x.type === "safeguarding" ? (["manager", "auditor", "admin"].includes(user().role) ? btn("close", "Close") : `<span class="muted">Waiting for a manager</span>`) : canFlag() ? btn("resolve", "Resolve") : ""),
     }[g];
     const title = g === "flags" ? (x.text ? `"${x.text}"` : "Flag on a note") : x.text;
     return `<li class="todo-item${x.overdue ? " overdue" : ""}" data-key="${esc(x.ref || x.id)}"><div class="todo-main"><b>${esc(title)}</b><div class="todo-meta">${meta}</div></div>
@@ -179,6 +179,7 @@ export function todoView(el, r, reload) {
       <div><label for="t-msg">Message to the worker</label><textarea id="t-msg" rows="2">${esc(x.detail ? `Audit finding: ${x.detail}` : "")}</textarea></div>`,
     finish: () => `<form class="todo-f"><div><label for="t-why">What did you do?</label><textarea id="t-why" rows="2" required placeholder="e.g. Added a late entry for 3 Nov and uploaded the GP letter to Proofs"></textarea></div><div class="muted">Your manager sees this and signs it off.</div>`,
     sendback: () => `<form class="todo-f"><div><label for="t-why">What still needs doing?</label><input id="t-why" required placeholder="e.g. The letter is not in Proofs yet"></div>`,
+    close: () => `<form class="todo-f"><div><label for="t-why">What was done about it?</label><textarea id="t-why" rows="2" required placeholder="e.g. Rang Robin at 3pm. They are safe. Referral made to the council"></textarea></div><div class="muted">It stays on record with your name and the reason.</div>`,
     drop: () => `<form class="todo-f"><div><label for="t-why">Why drop it?</label><input id="t-why" required placeholder="e.g. Resident sorted it themselves"></div><div class="muted">It stays on record as dropped, with your name and the reason.</div>`,
     late: (x) => `<form class="todo-f"><div class="muted">The signed note is never changed. This adds a LATE ENTRY dated today, with your name and the reason.</div>
       <div><label for="t-note">Note</label><select id="t-note">${noteOpts(x?.noteId)}</select></div>
@@ -187,7 +188,7 @@ export function todoView(el, r, reload) {
       <div><label for="t-file">Or link a file that holds the plan</label><select id="t-file"><option value="">No file</option>${r.proofs.filter((p) => p.file).map((p) => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join("")}</select></div>`,
   };
   const end = (label) => `<div class="row"><button class="btn sm">${label}</button><button type="button" class="btn ghost sm" data-cancel>Cancel</button></div></form>`;
-  const LABEL = { task: "Set task", finish: "Mark done", sendback: "Send back", add: "Save action", drop: "Drop it", late: "Add late entry", plan: "Save plan" };
+  const LABEL = { task: "Set task", finish: "Mark done", sendback: "Send back", add: "Save action", drop: "Drop it", close: "Close it", late: "Add late entry", plan: "Save plan" };
   const say = (t) => (el.querySelector("#todo-status").textContent = t);
 
   async function save(kind, x, f) {
@@ -196,6 +197,7 @@ export function todoView(el, r, reload) {
     if (kind === "task") return post("/api/actions", { id: r.id, op: "add", source: "audit", severity: x.severity ?? "", noteId: x.noteId ?? "", ref, text: v("#t-what"), due: v("#t-due"), owner: v("#t-who"), message: v("#t-msg"), by: me() });
     if (kind === "finish") return post("/api/actions", { id: r.id, op: "done", actionId: x.id, reason: v("#t-why"), by: me() });
     if (kind === "sendback") return post("/api/actions", { id: r.id, op: "sendback", actionId: x.id, reason: v("#t-why"), by: me() });
+    if (kind === "close") return post("/api/flags/resolve", { id: r.id, flagId: x.id, note: v("#t-why") });
     if (kind === "add") return post("/api/actions", { id: r.id, op: "add", ref, text: v("#t-what"), due: v("#t-due"), owner: v("#t-who"), by: me() });
     if (kind === "drop") return post("/api/actions", { id: r.id, op: "drop", ...(x.g === "actions" && !x.carried ? { actionId: x.id } : { ref, text: x.text }), reason: v("#t-why"), by: me() });
     if (kind === "late") {

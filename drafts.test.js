@@ -202,7 +202,7 @@ test("server: answering a worry never changes the resident's words, and 'not a c
     await call("jo.bloggs", "/api/write", body);
     const flags = (await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === "robin").flags.filter((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "open");
     assert.ok(flags.length);
-    for (const f of flags) await call("jo.bloggs", "/api/flags/resolve", { id: "robin", flagId: f.id, note: "Looked at" });
+    for (const f of flags) await call("jo.bloggs", "/api/flags/resolve", { id: "robin", flagId: f.id, note: "Looked at it" });
     const d = (await call("jo.bloggs", "/api/draft/answer", { id: "robin", key: "safeguarding", worry, text: "This was about the dentist. Nobody is hurting Robin." })).json, all = JSON.stringify(d.note);
     assert.equal(d.input.safeguarding, sg); assert.match(all, /No worries, I will sort it/); assert.match(all, /no concerns about rent/);
     assert.equal(/no safeguarding concerns/i.test(all), worry === "none", worry);

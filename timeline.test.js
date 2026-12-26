@@ -114,6 +114,11 @@ test("long RMS note: quotes word for word, dates only from the session or file, 
   assert.deepEqual(rmsProblems('Resident A said: "I want more certificates"', facts), []); // part of the answer, word for word
   assert.match(rmsProblems('Resident A said: "I really want certificates"', facts)[0], /not in what the resident said/);
   assert.match(rmsProblems("We will review on 4 December.", facts)[0], /mentions 4 December, but that date is not in the session/);
+  // For a real visit: a set sentence the app writes, or a tap that is the same each week, is not copying. The worker's own words said again are, and so is a line brought from an old note.
+  const old = [{ text: "No proof was saved, so this is recorded as talk only. We rang the water company about the bill. Resident A joined the snooker club in Selly Oak." }], visit = { sources: "", answers: ["We rang the water company about the bill."], earlier: old, today: "We rang the water company about the bill." };
+  assert.deepEqual(rmsProblems("No proof was saved, so this is recorded as talk only.", visit), []);
+  assert.match(rmsProblems("We rang the water company about the bill.", visit)[0], /same as an earlier note/);
+  assert.match(rmsProblems("Resident A joined the snooker club in Selly Oak.", visit)[0], /same as an earlier note/);
   assert.match(rmsProblems("We looked at the free one-day course together.", { ...facts, earlier: [{ text: "We looked at the free one-day course together." }] })[0], /same as an earlier note/);
   // A quote the worker typed in What we did is typed, not made up; one nobody typed is still caught.
   const typed = typedWords({ words: "I'm ok", summary: 'Rang the council. He said "they never ring back" so we waited on hold.' });

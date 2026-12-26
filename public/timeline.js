@@ -198,14 +198,18 @@ export function nextStepProblem(steps = []) {
   return bad ? `Next step "${bad.text || "(no text)"}" needs ${[!String(bad.text ?? "").trim() && "what", !/^\d{4}-\d{2}-\d{2}$/.test(bad.due ?? "") && "a date", !String(bad.who ?? "").trim() && "who does it"].filter(Boolean).join(" and ")}.` : "";
 }
 
+// An answer about a worry says something: "no" or "ok" is not an answer.
+export const fewWords = (t) => String(t ?? "").trim().split(/\s+/).filter((x) => /\p{L}|\d/u.test(x)).length >= 3;
+
 // Copied sentences: returns the first sentence of text (4+ words) that already appears in an earlier note, or "".
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 // Short labelled facts ("Who was there: Robin and Jo Bloggs.") are the same every visit, so they never count as copied.
-const labelledFact = (x) => /^(\w+ )?(who was there|where|location|interpreter|contact|length|date|time|room|their room or home|presented as|time was spent as follows|safeguarding check)\b[^:]{0,20}:\s/i.test(x.trim()) && x.split(/\s+/).length < 12;
+// So are the opening lines of those two parts: they name the risk and goal, who met whom, when and where (many visits are at the same time and place).
+const labelledFact = (x) => /^(need and goal|about the visit):\s|^the session started at \d/i.test(x.trim()) || /^(\w+ )?(who was there|where|location|interpreter|contact|length|date|time|room|their room or home|presented as|time was spent as follows|safeguarding check)\b[^:]{0,20}:\s/i.test(x.trim()) && x.split(/\s+/).length < 12;
 const sentencesOf = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).filter((x) => !labelledFact(x) && !x.includes("[NOT GIVEN]")).map((x) => [x, norm(x)]).filter(([, n]) => n.split(" ").length >= 4);
-export function repeatedSentence(text, notes) {
+export function repeatedSentence(text, notes, counts = () => true) {
   const seen = new Set(notes.flatMap((n) => sentencesOf(n.text).map(([, x]) => x)));
-  return sentencesOf(text).find(([, x]) => seen.has(x))?.[0] ?? "";
+  return sentencesOf(text).find(([raw, x]) => seen.has(x) && counts(raw))?.[0] ?? "";
 }
 // Welfare checks repeat plain facts ("Jordan was eating well."), so they are refused only when copied the way the file audit counts it
 // (audit.js "copied"): 85% or more of the write-up's 5-word phrases are in one earlier note. Returns a sentence to show, or "".
@@ -248,9 +252,12 @@ export function keepTold(note, safeguardingNote) {
 }
 // The long RMS note may add nothing: every quote is word for word from the resident's answers, every date is in the session or file,
 // and no sentence is copied from an earlier note. Returns the problems found.
-export function rmsProblems(text, { answers = [], sources = "", earlier = [] }) {
+// today: everything given for this visit, taps too. A repeated sentence is copying when the worker typed it, or when it is mostly not from today
+// (the AI brought it from an old note). The app's own set sentences ("No proof was saved…", "Their room was clean and tidy.") are neither.
+export function rmsProblems(text, { answers = [], sources = "", earlier = [], today = null, typed: own = answers }) {
   const quotes = [...String(text ?? "").matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2]);
-  const known = datesIn(sources), copied = repeatedSentence(text, earlier);
+  const known = datesIn(sources), typed = phrases5(own.join("\n")), given = new Set(norm(`${today} ${RMS_SAID}`).split(" ")),
+    copied = repeatedSentence(text, earlier, today === null ? undefined : (x) => { const key = norm(x).split(" ").filter((k) => k.length > 3 && !RMS_STOP.has(k)); return [...phrases5(x)].some((p) => typed.has(p)) || key.filter((k) => !given.has(k)).length > key.length / 2; });
   const cut = (t) => (t.length > 90 ? `${t.slice(0, 90)}…` : t);
   return [...quotes.filter((q) => !answers.some((a) => String(a ?? "").includes(q))).map((q) => `The note quotes "${cut(q)}", but that is not in what the resident said: check their words in Questions, then write the note again.`),
     ...[...datesIn(text)].filter(([k]) => !known.has(k)).map(([, raw]) => `The note mentions ${raw}, but that date is not in the session or the file: check the dates, then write the note again.`),

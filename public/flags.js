@@ -2,6 +2,7 @@
 // and "Ask AI..." editing with a before/after review. Nothing is saved without the worker's OK.
 import { patternFlags, draftWarnings, boxFlags, SAFE_STEPS, FLAG_TYPES } from "/aicore.js";
 import { warnPart } from "/writeup.js";
+import { dialog } from "/residentsview.js";
 import { esc, post, who, checkThis, marked, aiTrouble } from "/aiui.js";
 import { aiWorking } from "/working.js";
 
@@ -122,10 +123,13 @@ export function visitFlags(app, r, noteId, reload) {
   card.classList.add("flaggable");
   card.dataset.note = noteId;
   card.insertAdjacentHTML("afterend", `${all.length ? `<div class="card" id="fl-list"><h2>Flags <span class="count">${open.length} open</span></h2>
-    ${all.map((f) => chip(f, f.status === "open" ? (canFlag() ? `<span class="fl-act"><button class="btn ghost sm" data-resolve="${f.id}">Resolve</button></span>` : "") : `<span class="pill soft">Resolved by ${esc(f.resolvedBy)}</span>`)).join("")}</div>` : ""}${app.querySelector("#ask-bar") ? "" : `<div id="ask-bar"></div>`}`);
+    ${all.map((f) => chip(f, f.status === "open" ? (f.type === "safeguarding" ? (["manager", "auditor", "admin"].includes(who().role) ? `<span class="fl-act"><button class="btn ghost sm" data-resolve="${f.id}" data-why>Close</button></span>` : `<span class="muted">Waiting for a manager</span>`) : canFlag() ? `<span class="fl-act"><button class="btn ghost sm" data-resolve="${f.id}">Resolve</button></span>` : "") : `<span class="pill soft">${f.type === "safeguarding" ? "Closed" : "Resolved"} by ${esc(f.resolvedBy)}${f.note ? `: ${esc(f.note)}` : ""}</span>`)).join("")}</div>` : ""}${app.querySelector("#ask-bar") ? "" : `<div id="ask-bar"></div>`}`);
   app.querySelector("#fl-list")?.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-resolve]");
-    if (b) { try { await post("/api/flags/resolve", { id: r.id, flagId: b.dataset.resolve }); reload(); } catch (err) { alert(err.message); } }
+    if (!b) return;
+    const close = async (note) => { await post("/api/flags/resolve", { id: r.id, flagId: b.dataset.resolve, note }); reload(); };
+    if (b.matches("[data-why]")) return void (dialog(`<h2>Close this worry</h2><label>What was done about it?<textarea name="why" rows="3" required placeholder="e.g. Rang Robin at 3pm. They are safe. Referral made to the council"></textarea></label><div class="muted">It stays on record with your name and the reason.</div>`, "Close it").ok = (f) => close(f.get("why")));
+    try { await close(""); } catch (err) { alert(err.message); }
   });
   if (canFlag()) askBar(app.querySelector("#ask-bar"), r, noteId, reload);
   manualFlag(card, r, reload);

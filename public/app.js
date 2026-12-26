@@ -559,7 +559,7 @@ async function visit(id, noteId) {
   // Safeguarding, and who was told
   const told = s.managerTold ? `<p><b>Manager told:</b> ${esc(s.managerTold.name)}, ${esc(at(s.managerTold.at))}. It is on their list as Urgent.</p>` : "";
   sec("safe", "Safeguarding", f.safeguarding === "concern" ? `<div class="sg-box concern"><b>${icon("warn", 18)} Concern raised</b>${f.safeguardingNote ? `<p>${esc(f.safeguardingNote)}</p>` : ""}${told}</div>`
-    : f.safeguarding === "none" ? `<div class="sg-box">${icon("check", 18)} No concerns today.</div>${told}` : f.safeguarding ? `<p>${esc(f.safeguardingNote)}</p>${told}` : told, s.managerTold ? ' data-told="1"' : "");
+    : f.safeguarding === "none" ? (f.safeguardingNote ? `<div class="sg-box"><b>A possible worry was looked at</b><p>The worker said it is not a concern: ${esc(f.safeguardingNote)}</p></div>${told}` : `<div class="sg-box">${icon("check", 18)} No concerns today.</div>${told}`) : f.safeguarding ? `<p>${esc(f.safeguardingNote)}</p>${told}` : told, s.managerTold ? ' data-told="1"' : "");
   // Risks and goals worked on, with their ratings now
   const worked = [
     ...(["welfare", "missed"].includes(kind) ? [] : s.risks).map((n) => { const x = r.risks.find((y) => y.name === n); return `<div class="risk-line"><span>${esc(n)}</span>${x ? `<span class="muted">now ${x.score}/10</span> ${batt(x.score)}` : ""}</div>`; }),
@@ -672,8 +672,9 @@ async function evidence(id, staff = false) { // staff: the staff copy, the only 
   <div class="card rc-main"><h2>All sessions <span class="count">${list.length}</span></h2>${list.map((s) => `<div class="ev"><div class="row between"><b>${esc(nice(s.date))} · ${esc(s.title)}</b>${outPill(s.outcome)}</div><div class="muted">${esc(s.type)} · ${esc(s.worker)}${s.risk ? ` · ${esc(s.risk)}` : ""}${s.late ? " · written late" : ""}</div><div>${esc(s.text)}</div>
     ${s.lateEntries.map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}
     <div class="muted">Proof: ${s.proofs.length ? s.proofs.map((p) => `${esc(p.name)}${p.sha256 ? ` (SHA-256 ${p.sha256.slice(0, 12)}…, ${esc(at(p.uploadedAt))}, ${esc(p.by)})` : ""}`).join("; ") : esc(s.proof || "none")}</div></div>`).join("") || `<div class="muted">No sessions yet. They show here once signed.</div>`}</div></div></div>`;
-  app.querySelector("#pdf").onclick = () => downloadPdf(`${r.name} - Evidence pack${staff ? " - STAFF COPY" : ""} - ${today}`, htmlToBlocks(app), "Prototype: fictional data");
-  app.querySelector("#csv").onclick = () => downloadCsv(`${r.name} - Evidence pack${staff ? " - STAFF COPY" : ""} - ${today}`, htmlToBlocks(app));
+  const logged = (format) => logExport(r, `evidence pack${staff ? ", STAFF COPY" : ""}, ${list.length} sessions`, format);
+  app.querySelector("#pdf").onclick = () => { logged("pdf"); downloadPdf(`${r.name} - Evidence pack${staff ? " - STAFF COPY" : ""} - ${today}`, htmlToBlocks(app), "Prototype: fictional data"); };
+  app.querySelector("#csv").onclick = () => { logged("csv"); downloadCsv(`${r.name} - Evidence pack${staff ? " - STAFF COPY" : ""} - ${today}`, htmlToBlocks(app)); };
   if (hush.length) app.querySelector("#ev-staff").onchange = (e) => evidence(id, e.target.checked).then(() => app.querySelector("#ev-staff").focus());
 }
 
@@ -2990,6 +2991,12 @@ async function record(id) {
   app.querySelectorAll("[data-type]").forEach((a) => (a.onclick = () => sessionStorage.setItem(`rmsType:${id}`, a.dataset.type))); // the session write-up starts on this type
 }
 
+// Written up more than 48 hours after the day: the page asks why, and the server marks it LATE ENTRY.
+const isLate = (date) => !!date && daysBetween(date, isoToday()) > 2;
+const lateBox = (k) => `<div id="${k}-latebox" hidden><label for="${k}-late">Why is this being written late?</label><input id="${k}-late" maxlength="200" placeholder="e.g. No signal at the time, then two days off"></div>`;
+const wireLate = (k) => { const go = () => { const b = document.getElementById(`${k}-latebox`); if (b) b.hidden = !isLate(document.getElementById(`${k}-date`).value); }; app.addEventListener("input", go, { signal: app.pageOff?.signal }); go(); };
+const lateLeft = (k) => isLate(document.getElementById(`${k}-date`).value) && !document.getElementById(`${k}-late`).value.trim() ? "Say why this is being written late." : "";
+
 // Short form for one support type: only what that type needs (rmstypes.js). No AI.
 async function logEntry(id, typeName = "") {
   const r = find(id), t = typeInfo(decodeURIComponent(typeName));
@@ -2999,7 +3006,7 @@ async function logEntry(id, typeName = "") {
   const text = (k, label, hint = "", rows = 3) => `<label for="le-${k}">${label}</label>${hint ? `<div class="muted">${hint}</div>` : ""}<textarea id="le-${k}" rows="${rows}"></textarea>`;
   app.innerHTML = `<div class="rc-page rc-form">${back(r)}${rcHead(`${esc(r.name)} · ${esc(KINDS[t.kind])}`, esc(t.name), { lede: `${esc(t.what)} <span class="pill ${t.kind === "housing" ? "AMBER" : "soft"}">${esc(KINDS[t.kind])}</span>` })}
   <form id="le" class="stack" novalidate>
-    <div class="card"><h2>When and how</h2>${dateField({ id: "le-date", label: "Date", value: isoToday(), chips: dayChips(), rule: notFuture, marks: calMarks(r) })}
+    <div class="card"><h2>When and how</h2>${dateField({ id: "le-date", label: "Date", value: isoToday(), chips: dayChips(), rule: notFuture, marks: calMarks(r) })}${lateBox("le")}
       <div role="group" aria-labelledby="le-mode-l"><div class="label" id="le-mode-l">How you were in touch</div><div class="choices">${ENTRY_MODES.map((m) => choice("le-mode", m, m, m === (t.name === "Correspondence" ? "By Post" : "In Person"))).join("")}</div></div>
       <label for="le-len">Length</label><select id="le-len"><option value="">Not set</option>${DURATIONS.map((m) => `<option value="${m}">${m} minutes</option>`).join("")}</select></div>
     <div class="card">
@@ -3019,6 +3026,7 @@ async function logEntry(id, typeName = "") {
     <div class="cta"><button class="btn">Save ${esc(t.name.toLowerCase())}</button></div></form></div>`;
   wirePickers(app);
   const $ = (q) => app.querySelector(q), v = (q) => $(q)?.value.trim() ?? "";
+  wireLate("le");
   const carry = takeCarry(id); // from "Tell me about the visit"
   if (carry) { if ($("#le-text")) $("#le-text").value = carry.text; if (carry.kind === "phone") app.querySelector('[name=le-mode][value="By Phone"]')?.click(); }
   app.querySelectorAll("[data-chip]").forEach((b) => (b.onclick = () => { const el = $(`#${b.dataset.for}`); el.value = el.value.trim() ? `${el.value.trim()}; ${b.dataset.chip}` : b.dataset.chip; el.focus(); }));
@@ -3027,9 +3035,10 @@ async function logEntry(id, typeName = "") {
   $("#le").onsubmit = async (e) => {
     e.preventDefault();
     if (leWorry?.hold()) return;
+    if (lateLeft("le")) return alertInline(lateLeft("le"));
     const f = $("#le-letter")?.files[0];
     try {
-      const out = await api("/api/entry", { id, type: t.name, date: v("#le-date"), mode: app.querySelector("[name=le-mode]:checked")?.value, mins: v("#le-len"), followUp: v("#le-fu"), text: v("#le-text"),
+      const out = await api("/api/entry", { id, type: t.name, lateReason: v("#le-late"), date: v("#le-date"), mode: app.querySelector("[name=le-mode]:checked")?.value, mins: v("#le-len"), followUp: v("#le-fu"), text: v("#le-text"),
         condition: v("#le-condition"), repairs: v("#le-repairs"), reason: v("#le-reason"), toldWho: v("#le-who"), toldWhen: v("#le-when"), reference: v("#le-ref"), outcome: v("#le-outcome"), proof: v("#le-proof"),
         risks: [...app.querySelectorAll("[name=le-risk]:checked")].map((x) => x.value), letter: f ? { name: f.name, type: f.type, data: await readFile(f) } : null });
       await load();
@@ -3135,7 +3144,7 @@ async function attemptPage(id) {
   <form id="av" class="stack" novalidate>
     ${step(1, "What happened?", `<div class="choices" role="group" aria-labelledby="av-h1">${chip("radio", "av-kind", "", "No answer", true)}${Object.entries(SHORT).map(([k, x]) => chip("radio", "av-kind", k, x.label)).join("")}</div>
       ${Object.entries(SHORT).map(([k, x]) => `<div role="group" aria-labelledby="av-rl-${k}" data-short="${k}" hidden><div class="label" id="av-rl-${k}">Why?</div><div class="choices">${x.reasons.map(([v, w]) => chip("radio", `av-why-${k}`, v, w)).join("")}</div></div>`).join("")}
-      <div>${dateField({ id: "av-date", label: "Date", value: today, chips: dayChips(), rule: notFuture, marks: calMarks(r) })}</div>
+      <div>${dateField({ id: "av-date", label: "Date", value: today, chips: dayChips(), rule: notFuture, marks: calMarks(r) })}${lateBox("av")}</div>
       <label for="av-arr" id="av-arr-l">Time you arrived</label><input type="time" id="av-arr" value="${now()}">
       <div data-short="" class="stack"><div role="group" aria-labelledby="av-pl"><div class="label" id="av-pl">Where</div><div class="choices">${PLACES.map((p, i) => chip("radio", "av-place", p, p, !i)).join("")}</div></div>
       <div role="group" aria-labelledby="av-ml"><div class="label" id="av-ml">For RMS ${explain("RMS")}</div><div class="choices">${chip("radio", "av-mode", "No Access", "No Access: no answer", true)}${chip("radio", "av-mode", "Absent", "Absent: known to be away")}</div></div></div>`)}
@@ -3208,7 +3217,7 @@ async function attemptPage(id) {
   // Each step checks only what it needs before moving on.
   const problem = (n) => {
     const a = ans();
-    if (n === 1) return a.kind && !a.reason ? "Tap the reason." : !$("#av-date").value ? "Pick the date." : !a.arrived ? (a.kind ? "Give the time." : "Give the time you arrived.") : !a.kind && !a.place ? "Say where you went." : "";
+    if (n === 1) return a.kind && !a.reason ? "Tap the reason." : !$("#av-date").value ? "Pick the date." : lateLeft("av") ? lateLeft("av") : !a.arrived ? (a.kind ? "Give the time." : "Give the time you arrived.") : !a.kind && !a.place ? "Say where you went." : "";
     if (n === 2) return !a.tries.length ? "Tick at least one thing you tried." : a.tries.some((t) => !t.at) ? "Give a time for each thing you tried." : "";
     if (n === 3) return a.worried === undefined ? "Choose Yes or No." : a.worried && !a.worries.length ? "Tick what worried you, or choose No." : a.worries.includes("noContact") && !a.noContactDays ? "Say how many days with no contact." : "";
     if (n === 4) return !a.next.date || a.next.date < today ? (a.kind === "moved" ? "Pick the new date: today or later." : "Pick the date of the next attempt: today or later.") : "";
@@ -3233,6 +3242,7 @@ async function attemptPage(id) {
     if (n === 5) $("#av-note").textContent = attemptNote(ans(), name, { inRow, line: $("#av-line").value });
     $(`#av-h${n}`).focus();
   };
+  wireLate("av");
   $("#av-line").oninput = () => ($("#av-note").textContent = attemptNote(ans(), name, { inRow, line: $("#av-line").value }));
   $("#av-back").onclick = () => go(at - 1);
   $("#av-go").onclick = () => { const p = problem(at); if (p) return ($("#av-msg").innerHTML = `<div class="alert">${esc(p)}</div>`); go(at + 1); };
@@ -3240,7 +3250,7 @@ async function attemptPage(id) {
     e.preventDefault();
     if (at !== 5) return $("#av-go").click(); // Enter in a box moves on, it never saves early
     try {
-      const out = await api("/api/missed", { id, date: $("#av-date").value, mode: val("av-mode"), reason: $("#av-line").value, attempt: ans() });
+      const out = await api("/api/missed", { id, date: $("#av-date").value, lateReason: $("#av-late").value, mode: val("av-mode"), reason: $("#av-line").value, attempt: ans() });
       // The proof goes in after the visit is saved, linked to it. If it fails, the missed visit is still on file.
       const f = $("#av-proof").files[0];
       const proofFailed = f && await api("/api/proofs", { id, name: f.name, type: f.type, data: await readFile(f), by: user().name, noteId: out.noteId }).then(() => false, () => true);

@@ -29,8 +29,8 @@ export function itemsFor(r, today) {
   // Nobody to visit them: urgent, and one click opens the staff picker on the Residents page.
   if (!r.worker && !r.archived) add(0, "No key worker", r.workerWhy ? `${r.workerWhy}: pick someone` : "Pick a key worker", `#/residents?assign=${encodeURIComponent(r.id)}`);
   // The same flag on several notes is one item, with how many times and on which dates; it opens the latest note.
-  // An AI safeguarding flag on a note not signed yet counts too: a worry must not wait for the signature.
-  const open = (r.flags ?? []).filter((f) => f.status === "open" && f.type !== "tip" && (f.noteId !== "draft" || (f.type === "safeguarding" && f.source === "ai")));
+  // A safeguarding flag on a note not signed yet counts too: a worry must not wait for the signature.
+  const open = (r.flags ?? []).filter((f) => f.status === "open" && f.type !== "tip" && (f.noteId !== "draft" || f.type === "safeguarding"));
   const dateOf = (f) => (r.notes ?? []).find((n) => n.id === f.noteId)?.date ?? f.at?.slice(0, 10) ?? "";
   for (const same of Object.values(Object.groupBy(open, (f) => `${f.type}|${f.reason ?? f.text ?? ""}`))) {
     const f = same.at(-1), dates = [...new Set(same.map(dateOf))].sort();

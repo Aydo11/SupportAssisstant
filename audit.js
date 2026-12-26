@@ -4,6 +4,7 @@ import { quarters, addMonths } from "./public/plan.js";
 import { formLabel } from "./public/formtypes.js";
 import { planOverdue, recycledOutcomes, onTime, hoursMins, signTarget } from "./public/timeline.js";
 import { classify } from "./public/rmstypes.js";
+import { worryLines } from "./public/aicore.js";
 
 // Every threshold in one place.
 export const SETTINGS = {
@@ -241,7 +242,7 @@ export function checkFile(r, notes, others, opts = {}) {
     const inGap = list.filter((x) => x.date >= g.from && x.date <= g.to), missed = inGap.filter((x) => x.type === "Missed").length, tried = inGap.filter((x) => x.type === "Missed" && x.attempt?.tries?.length).length;
     if (inGap.length) add("noInPerson", `No in-person session for ${g.days} days`, `From ${fmt(g.from)} to ${fmt(g.to)} there ${inGap.length - missed === 1 ? "was" : "were"} ${s(inGap.length - missed, "phone or video contact")} and ${s(missed, "missed visit")}${tried ? ` (${tried} with what was tried written down)` : ""}, none face to face.`, null, null, undefined, g.from); // a gap with no records at all is already Critical
   }
-  for (const n of real.filter((n) => DISCLOSURE.test(n.text))) {
+  for (const n of real.filter((n) => DISCLOSURE.test(n.text) || worryLines([n.text]).length)) {
     const end = plus(n.date, C.disclosureDays);
     const answered = responds(n.text) || notes.some((x) => x !== n && x.date >= n.date && x.date <= end && responds(x.text)) || (r.assessments ?? []).some((a) => a.date >= n.date && a.date <= end);
     if (!answered) add("disclosure", "Disclosure with no referral or risk update", `The note for ${fmt(n.date)} records a disclosure, but no referral or risk update follows within ${C.disclosureDays} days.`, n, DISCLOSURE);
