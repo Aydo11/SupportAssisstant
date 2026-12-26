@@ -184,6 +184,7 @@ export async function loginPage(app, start, summary, justSetUp = false) {
         const meRes = await fetch("/api/me");
         if (!meRes.ok) return location.reload();
         const me = await meRes.json(), fresh = res.mustChange || res.first;
+        if (me.role === "tenant") return location.replace("/my-place.html"); // they signed in on the staff page
         if (fresh) return welcome(`Welcome to Pathway, ${firstName(me.name)}`).then(() => firstRun(app, me, start, res.mustChange)); // the tour starts after the welcome, not under it
         welcome(`Welcome back, ${firstName(me.name)}`, summary?.(me));
         start(me);

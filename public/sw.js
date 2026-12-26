@@ -20,6 +20,7 @@ self.addEventListener("fetch", (e) => {
   // Open-source parts (vendor.js): kept the first time they are used, then read from the phone. They change only with a new SHELL name.
   if (url.origin === location.origin && url.pathname.startsWith("/vendor/")) return e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => { if (res.ok) { const copy = res.clone(); caches.open(SHELL).then((c) => c.put(req, copy)); } return res; })));
   if (url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname.startsWith("/videos/") || url.pathname === "/sw-files.json" || url.pathname.endsWith(".wasm")) return; // .wasm: the voice tool keeps its own copy
+  if (req.mode === "navigate" && !["/", "/index.html"].includes(url.pathname)) return; // another page (My Week) must never be kept as, or swapped for, the staff app
   // The network first, so updates arrive; on a weak signal, the kept copy after 4 seconds (the network still refreshes it).
   e.respondWith((async () => {
     const c = await caches.open(SHELL), key = req.mode === "navigate" ? "/" : req;
