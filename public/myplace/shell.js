@@ -282,7 +282,7 @@ const H = {
     if (playing()) return draw("peek", { place: k });
     if (k === "wallet") return openPlan();
     // The kitchen on its own, with a made-up £12 to spend. The recipe or list that comes out is kept on this phone.
-    open("openKitchen", { light: stage.dataset.light, pot: 1200, have: [...week.cupboard], out: null, onBack: toFlat, onDone: ({ takeaway = [] }) => { const [t] = takeaway; if (t) { me.saved = t; keep(); } draw("flat"); if (t) say(`${t.title} is kept on this phone.`); } });
+    open("openKitchen", { words: !!me.words, light: stage.dataset.light, pot: 1200, have: [...week.cupboard], out: null, onBack: toFlat, onDone: ({ takeaway = [] }) => { const [t] = takeaway; if (t) { me.saved = t; keep(); } draw("flat"); if (t) say(`${t.title} is kept on this phone.`); } });
   },
   intro: () => draw("intro"), board: () => draw("board"), carry, begin: () => { startWeek(!!run && !playing()); draw("step"); },
   plan: () => { const from = view.name; openPlan(from === "end" ? () => draw("end") : toFlat); },
@@ -298,7 +298,7 @@ const H = {
   split: () => { const prev = was(state.step), all = { ...split }; choose({ choice: options(sc, state)[0].id, split: all }); told(prev); },
   choose: (id) => { const c = options(sc, state).find((x) => x.id === id), prev = was(state.step), again = () => { twist = "open"; draw("step"); };
     if (c.kind !== "kitchen") { choose({ choice: id }); return told(prev); }
-    open("openKitchen", { light: stage.dataset.light, pot: state.purse.food, have: [...state.have], out: state.flags.out ?? null, onBack: again,
+    open("openKitchen", { words: true, light: stage.dataset.light, pot: state.purse.food, have: [...state.have], out: state.flags.out ?? null, onBack: again,
       onDone: ({ spent, meals, portions, have, takeaway }) => { try { choose({ choice: id, made: { spent, meals, portions, have, takeaway } }); } catch { again(); return say("That didn't add up, so nothing was spent. Try again."); } told(prev); } });
   },
   short: () => { const d = $("#mp-mover"); if (!d) return say("There's no money left to move. One of the other choices costs nothing."); d.open = true; d.querySelector("select").focus(); },

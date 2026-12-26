@@ -123,7 +123,7 @@ export function openWorld(root, host) {
   const rain = () => host.run.surprise === "bus" && day >= 1, sky = () => ({ evening: dusk, rain: rain() });
   const flags = () => { const s = st(), f = s.flags, total = Math.max(1, s.start), jars = {};
     for (const [k] of JARS) if (k in s.purse && (k !== "charge" || s.due) && !(k === "charge" && carry === "jar")) jars[k] = !done("plan") ? 0 : s.purse[k] ? Math.max(0.14, Math.min(1, s.purse[k] / (total * 0.42))) : 0;
-    return { day, ...sky(), food: done("plan") && day === 1, ticket: !!f.ticket, lamp: host.me.lamp, print: host.me.print, away: true, phone: !!show.buzz, jars, money: !done("plan"), pinned: !!host.me.saved, game: true, board: true, busOff: !!f.busOff && day >= 1, noEggs: host.run.surprise === "shop" && day >= 2, arrive: !!show.arrive, door: !!show.door, fridge: !!show.fridge, lampOn: show.lampOn ?? dusk, cooking: !!show.cooking, leaf: show.leaf ?? 0 }; };
+    return { day, ...sky(), food: done("plan") && day === 1, ticket: !!f.ticket, lamp: host.me.lamp, print: host.me.print, away: true, phone: !!show.buzz, jars, money: !done("plan"), pinned: !!host.me.saved, game: true, board: true, busOff: !!f.busOff && day >= 1 && !show.wasOn, noEggs: host.run.surprise === "shop" && day >= 2, arrive: !!show.arrive, door: !!show.door, fridge: !!show.fridge, lampOn: show.lampOn ?? dusk, cooking: !!show.cooking, leaf: show.leaf ?? 0 }; };
   const redo = () => { stale = true; wake(300); };
 
   // ---------- Time: everything that moves is a tween, and it can all be hurried along or skipped ----------
@@ -175,10 +175,10 @@ export function openWorld(root, host) {
   }
   const strip = () => (over.querySelector(".is-end")?.offsetHeight ?? 0) * dpr; // the film strip lies over the bottom of the picture
   function aim() {
-    const v = [W / cam.k, (H - strip()) / cam.k], c = cam.look ?? (() => { const [x, y] = up(who.x, who.y); return at === "flat" ? [x, y - 26] : [x + 8, y - 30]; })();
+    const v = [W / cam.k, (H - strip()) / cam.k], c = cam.look ?? (() => { const [x, y] = up(who.x, who.y); return at === "flat" ? [x, y - 26] : [x + 8, y - 38]; })();
     if (at !== "flat") return c;
     const fitTo = (c0, view, size, pad) => (view >= size + pad * 2 ? size / 2 : Math.min(size + pad - view / 2, Math.max(view / 2 - pad, c0)));
-    return [fitTo(c[0], v[0], FLAT.w, 8), fitTo(c[1], v[1], FLAT.h, 14) + (v[1] >= FLAT.h + 28 ? 4 : 0) + strip() / 2 / cam.k];
+    return [fitTo(c[0], v[0], FLAT.w, 8), fitTo(c[1], v[1], FLAT.h, 14) + (v[1] >= FLAT.h + 28 ? -7 : 0) + strip() / 2 / cam.k];
   }
   function camera(dt) {
     const [x, y] = aim(); if (!cam.set || calm.matches) { cam.x = x; cam.y = y; cam.set = true; return false; }
@@ -274,19 +274,19 @@ export function openWorld(root, host) {
   }
   const rank = (m) => (m.b.classList.contains("is-hot") ? (m.away ? 1 : 0) : 2); // what matters gets its place first
   function placeAll(k, ox, oy) { // follows the camera. A thing that matters and is off the screen waits at the edge of it
-    const c = k / dpr, vw = W / dpr, vh = H / dpr, low = sign.hidden ? strip() / dpr + 12 : sign.offsetHeight + 26;
+    const c = k / dpr, vw = W / dpr, vh = H / dpr, low = strip() / dpr + 12, roof = sign.hidden ? 0 : sign.offsetHeight + 12;
     const taken = []; // signs waiting at the edge step down out of the way of the others
     for (const m of Object.values(marks).sort((a, b) => rank(a) - rank(b))) {
       if (m.b.hidden) continue; const isHot = m.b.classList.contains("is-hot"); let x = m.cx * c + ox / dpr, y = m.cy * c + oy / dpr;
       if (isHot || m.b.classList.contains("is-near") || m.b === document.activeElement) m.tw ||= m.tag.offsetWidth;
-      const away = isHot && (x < 8 || x > vw - 8 || y < 30 || y > vh - low); m.b.classList.toggle("is-edge", away); m.away = away;
-      if (away) { const tx = x, ty = y; x = Math.max(30, Math.min(vw - 30, x)); y = Math.max(84, Math.min(vh - low - 24, y)); m.b.dataset.way = Math.abs(tx - x) >= Math.abs(ty - y) ? (tx < x ? "left" : "right") : ty < y ? "up" : "down"; }
+      const away = isHot && (x < 8 || x > vw - 8 || y < 30 + roof || y > vh - low); m.b.classList.toggle("is-edge", away); m.away = away;
+      if (away) { const tx = x, ty = y; x = Math.max(30, Math.min(vw - 30, x)); y = Math.max(roof + 40, Math.min(vh - low - 24, y)); m.b.dataset.way = Math.abs(tx - x) >= Math.abs(ty - y) ? (tx < x ? "left" : "right") : ty < y ? "up" : "down"; }
       if (m.tw) { const w = m.tw / 2 + 4, mid = Math.max(w, Math.min(vw - w, x)), top = away ? y - 24 : y - m.h / 2 - 58; let t = top; if (!isHot) m.b.classList.toggle("is-under", taken.some(([a, b, c1]) => Math.abs(a - mid) < w + b && Math.abs(c1 - t) < 46)); if (away) for (const [a, b, c1] of taken) if (Math.abs(a - mid) < w + b && Math.abs(c1 - t) < 52) t = t < c1 - 16 && c1 > 116 ? c1 - 52 : c1 + 52; y += t - top; if (isHot) { m.b.classList.remove("is-under"); taken.push([mid, w, t]); } }
       const key = `${Math.round(x * dpr)},${Math.round(y * dpr)},${m.tw}`; if (key === m.seenAt) continue; m.seenAt = key;
       m.b.style.transform = `translate(${Math.round((x - (away ? 22 : m.w / 2)) * dpr) / dpr}px,${Math.round((y - (away ? 22 : m.h / 2)) * dpr) / dpr}px)`;
-      const hw = (m.tw || 0) / 2 + 6, dx = Math.max(hw - x, Math.min(0, vw - hw - x)), high = y - m.h / 2 - 54 < 0; m.tag.style.left = `calc(50% + ${Math.round(x < hw ? hw - x : dx)}px)`; m.b.classList.toggle("is-low", high);
+      const hw = (m.tw || 0) / 2 + 6, dx = Math.max(hw - x, Math.min(0, vw - hw - x)), high = y - m.h / 2 - 54 < roof; m.tag.style.left = `calc(50% + ${Math.round(x < hw ? hw - x : dx)}px)`; m.b.classList.toggle("is-low", high);
     }
-    if (!me.hidden) { const [x, y] = who.hide && me.car ? [upStreet(me.car.x + 30, 42)[0], upStreet(me.car.x + 30, 42)[1] - 34] : up(who.x, who.y), h = me.offsetWidth / 2 + 8; me.style.transform = `translate(${Math.round(Math.max(h, Math.min(vw - h, x * c + ox / dpr)))}px,${Math.round(Math.max(me.offsetHeight + 8, (y - (who.sit ? 40 : 48)) * c + oy / dpr))}px)`; }
+    if (!me.hidden) { const [x, y] = who.hide && me.car ? [upStreet(me.car.x + 30, 42)[0], upStreet(me.car.x + 30, 42)[1] - 34] : up(who.x, who.y), h = me.offsetWidth / 2 + 8; me.style.transform = `translate(${Math.round(Math.max(h, Math.min(vw - h, x * c + ox / dpr)))}px,${Math.round(Math.max(me.offsetHeight + 8 + (sign.hidden ? 0 : sign.offsetHeight + 12), (y - (who.sit ? 40 : 48)) * c + oy / dpr))}px)`; }
   }
 
   // ---------- Words: one line at a time ----------
@@ -408,9 +408,11 @@ export function openWorld(root, host) {
   // ---------- Going out and coming in ----------
   async function out() {
     show.door = true; noise1.door(); redo(); await wait(200); leaving = "out"; const y0 = who.y; who.back = true; turn([0, -1]); await tween(420, (f) => { who.y = y0 - (y0 - 1) * f; who.step = 1 + (Math.floor(f * 6) % 4); }, ease.line);
-    await wipe(() => { show.door = false; place("street", [70, 18]); who.back = false; who.face = -1; }); leaving = ""; names(); whenOut();
+    await wipe(() => { show.door = false; place("street", [70, 18]); who.back = false; who.face = -1; }); leaving = ""; names(); await whenOut();
   }
-  function whenOut() { const s = st(), G = step()?.game; if (after) return; if (s.step === "travel" || s.step === "go") tell([...told(G.out, s), ...(s.step === "go" ? ["How do you get there?"] : [])], step().sources); if (s.step === "go") lookAt(upStreet(120, 24, 20), 1500); }
+  function whenOut() { const s = st(), G = step()?.game; if (after) return; if (s.step === "travel" || s.step === "go") tell([...told(G.out, s), ...(s.step === "go" ? ["How do you get there?"] : [])], step().sources); if (s.step === "go") { if (s.flags.busOff) return boardTurns(); else lookAt(upStreet(120, 24, 20), 1500); } }
+  // What changed is seen: close up on the board at the stop as the number 14 goes red
+  async function boardTurns() { await busyWith(async () => { show.wasOn = true; redo(); await wait(260); cam.look = upStreet(110, 20, 16); await zoom(2, 620); await wait(420); show.wasOn = false; noise1.buzz(); redo(); spark(upStreet(112, 20, 26), 8, "#e2725c"); await wait(1300); cam.look = null; await zoom(1, 480); placeThings(); }); }
   async function home() { noise1.door(); await wipe(() => place("flat", [107, 9])); who.back = false; who.face = -1; settle(); if (after === "night") tell(["That's today done. Turn the calendar for the next day."]); else begin(); }
   function place(to, [x, y]) { at = to; Object.assign(who, { x, y, step: 0, sit: false, hide: false, brolly: false, reach: false }); path = []; items = []; bits = []; show.arrive = false; cars = to === "street" ? [{ kind: "taxi", x: 0 }] : []; cam.look = null; fitIt(); redo(); }
   // A quick curtain between places, centred on the person

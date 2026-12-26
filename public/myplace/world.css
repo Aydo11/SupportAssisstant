@@ -38,14 +38,15 @@
 @keyframes wd-hit{0%{transform:translateX(-50%) scale(.94)}60%{transform:translateX(-50%) scale(1.05)}}
 
 /* ---------- Words ---------- */
-.wd-sign{position:absolute;z-index:30000;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:6px;width:max-content;max-width:min(26rem,calc(100% - 24px));padding:9px 10px 10px 16px;color:var(--wd-text);background:var(--wd-paper);border:2px solid var(--wd-line);border-radius:9px;box-shadow:0 3px 0 var(--wd-line)}
-.wd-sign p{margin:0;min-height:1.6em;display:grid;align-items:center;padding-right:6px;text-wrap:pretty}
+/* The line at the top, the same bubble as in the kitchen and at the jars */
+.wd-sign{position:absolute;z-index:30000;left:50%;top:8px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;width:max-content;max-width:min(34rem,calc(100% - 16px));padding:6px 6px 6px 16px;font-weight:650;line-height:1.3;color:var(--mw-ink);background:var(--mw-card);border:1.5px solid var(--mw-edge);border-radius:16px}
+.wd-sign p{margin:0;min-height:32px;display:grid;align-items:center;padding-right:10px;text-wrap:balance}
 .wd-sign.is-new{animation:wd-pop .18s var(--mw-out)}
-@keyframes wd-pop{from{opacity:0;transform:translateX(-50%) translateY(6px) scale(.96)}}
-.wd-next,.wd-i{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:-4px 0;background:none;border:0;border-radius:10px}
+@keyframes wd-pop{from{opacity:0;transform:translateX(-50%) translateY(-6px) scale(.96)}}
+.wd-next,.wd-i{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:0;background:none;border:0;border-radius:10px}
 .wd-next::after{content:"";width:15px;height:15px;margin-left:-6px;border:solid var(--wd-text);border-width:3px 3px 0 0;transform:rotate(45deg)}
-.wd-next{background:#F4D08A}
-.wd-i::before{content:"";position:absolute;width:26px;height:26px;border:2px solid var(--wd-line);border-radius:50%}.wd-i{position:relative;font-weight:700!important}
+.wd-next{background:#F4D08A;border-radius:12px}
+.wd-i::before{content:"";position:absolute;width:26px;height:26px;border:2px solid;border-radius:50%}.wd-i{position:relative;font-weight:700!important}
 .wd-me{position:absolute;z-index:29000;left:0;top:0;margin:0;width:max-content;max-width:min(17rem,80%);padding:8px 14px 9px;color:var(--wd-text);background:var(--wd-paper);border:2px solid var(--wd-line);border-radius:16px 16px 16px 4px;translate:-50% -100%;animation:wd-in .16s var(--mw-out)}
 @keyframes wd-in{from{opacity:0}}
 .wd-mins{position:absolute;z-index:28000;left:50%;top:12px;margin:0;translate:-50% 0;padding:4px 14px 5px;color:#F4D08A;background:#22282C;border:2px solid var(--wd-line);border-radius:7px;font-weight:700;font-variant-numeric:tabular-nums}
@@ -77,7 +78,8 @@
 .wd-about{display:grid;place-items:center;padding:16px;background:rgb(20 24 34/.55);overflow:auto}
 .wd-page{display:grid;gap:14px;max-width:30rem;padding:20px;color:var(--mw-ink);background:var(--mw-card);border:2px solid var(--wd-line);border-radius:12px}.wd-page p{margin:0}.wd-page .mp{background:none}
 
-.wd-kitchen{box-sizing:border-box;padding:0 max(16px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px,env(safe-area-inset-left))}
+.wd-kitchen{box-sizing:border-box;padding:16px max(16px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px,env(safe-area-inset-left))}
+.wd-kitchen:has(.is-hands){padding:0}
 /* The phone, held up to the face */
 .wd-phone{display:grid;grid-template-rows:minmax(0,1fr);place-items:end center;background:rgb(20 24 34/.5);animation:wd-in .2s ease}
 .wd-hand{box-sizing:border-box;width:min(25rem,100%);height:min(100%,46rem);padding:10px 10px 0;background:#2A2F36;border-radius:34px 34px 0 0;box-shadow:0 0 0 2px var(--wd-line),inset 0 2px 0 #565D61;animation:wd-lift .36s cubic-bezier(.32,.72,0,1)}
