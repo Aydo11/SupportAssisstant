@@ -4,6 +4,7 @@ import { sessions, openItems, goalsOf } from "./timeline.js";
 import { riskKey as key, resolveRisk, HIGH, MAX_CHECK_INS, swapWeeks, swapProblems } from "./swap.js";
 import { planWeek } from "./stay.js";
 import { TOPICS, topicOf } from "./guide.js";
+import { kindOf } from "./sidebyside.js";
 
 export const OVERDUE_DAYS = 14; // a risk of 5+ not worked on this long must be offered
 export const MAX_OPTIONS = 3;
@@ -36,8 +37,8 @@ export function overdueRisks(r, today) {
 // Rules: this week's plan focus is always in; the highest overdue 5+ risk is always in (more if there is room once a wish
 // has a place; any left out still become quick check-ins, forcedCheckIns); the rest skip whatever the last 2 sessions were
 // about, so it isn't the same every time. At most 3. Risk is a small note on a card (score), never the reason it leads.
-const WISH = ["They asked for this last time", "Agreed last time", "Their goal"];
-const rank = (o) => (o.why.some((w) => WISH.includes(w)) ? 0 : o.why.includes("This week on the plan") ? 1 : 2);
+const WISH = ["What matters to them now", "They asked for this last time", "Agreed last time", "Their goal"];
+const rank = (o) => (o.why.some((w) => w === WISH[0] || w === WISH[1]) ? 0 : o.why.some((w) => WISH.includes(w)) ? 1 : o.why.includes("This week on the plan") ? 2 : 3);
 export function focusOptions(r, today) {
   const out = [], wk = thisWeekOf(r, today), recent = sessions(r).filter((s) => s.kind === "support").sort((a, b) => a.date.localeCompare(b.date)).slice(-2).map(focusOf);
   const add = (o, forced, filler) => {
@@ -46,12 +47,15 @@ export function focusOptions(r, today) {
     if (out.length >= MAX_OPTIONS || (!forced && recent.some((f) => same(f, o.risk || o.title)))) return;
     out.push({ ...o, score: k?.score ?? null, why: [o.why] });
   };
-  const open = openItems(r), theirs = open.find((x) => x.idea === "theirs"), agreed = open.find((x) => x !== theirs);
-  const wishes = [theirs && { title: theirs.text, risk: riskIn(r, theirs.text)?.name ?? "", why: WISH[0], icon: "person" },
-    agreed && { title: agreed.text, risk: riskIn(r, agreed.text)?.name ?? "", why: WISH[1], icon: "check" },
-    ...goalsOf(r).map((g) => ({ title: g, risk: r.goals?.find((x) => x.text === g)?.risk || riskIn(r, g)?.name || "", why: WISH[2], icon: "person" }))].filter(Boolean);
+  // Their newest idea, or what they last said matters if that is newer: first, even when it is close to what the last visit was about.
+  const first = String(r.name ?? "").split(" ")[0], open = openItems(r), theirs = open.findLast((x) => x.idea === "theirs"), said = sessions(r).filter((s) => s.agreed?.matters).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+  const top = said && !(theirs?.from >= said.date) ? { text: said.agreed.matters.split(/(?<=[.!?])\s/)[0].slice(0, 120).replace(/\.$/, ""), why: WISH[0] } : theirs && { text: theirs.text, why: WISH[1] };
+  const agreed = open.find((x) => x !== theirs && !["worker", "service"].includes(kindOf(x, first))); // what we said we would do is our job, never their focus
+  if (top) add({ title: top.text, risk: riskIn(r, top.text)?.name ?? "", why: top.why, icon: "person" }, true);
+  const wishes = [agreed && { title: agreed.text, risk: riskIn(r, agreed.text)?.name ?? "", why: WISH[2], icon: "check" },
+    ...goalsOf(r).map((g) => ({ title: g, risk: r.goals?.find((x) => x.text === g)?.risk || riskIn(r, g)?.name || "", why: WISH[3], icon: "person" }))].filter(Boolean);
   if (wk) add({ title: wk.title.replace(/\s*\(\d+\)$/, ""), risk: resolveRisk(r.risks, wk.risk || wk.title, !wk.risk)?.name ?? "", why: "This week on the plan", icon: "map", outcome: wk.outcome }, true);
-  const over = overdueRisks(r, today), room = wishes.length ? Math.max(1, MAX_OPTIONS - out.length - 1) : MAX_OPTIONS;
+  const over = overdueRisks(r, today), room = top || wishes.length ? Math.max(1, MAX_OPTIONS - out.length - 1) : MAX_OPTIONS;
   const overCard = (k) => ({ title: k.name, risk: k.name, why: `Not worked on for ${k.days} days`, icon: "warn" });
   over.slice(0, room).forEach((k) => add(overCard(k), true));
   for (const w of wishes) add(w);
@@ -83,7 +87,7 @@ export const forcedCheckIns = (r, today, choice) => overdueRisks(r, today).filte
 // "Robin chose" or "Jo chose: Robin didn't mind".
 // "picked": Pathway picked it from the plan and risks, and the worker kept it.
 // "custom": the worker wrote it (Write your own), on their own or with them.
-export const chosenLine = (c, first) => (c.custom ? `${c.worker || "The worker"} wrote this focus${c.by === "resident" ? ` with ${first}` : ""}` : c.by === "resident" ? `${first} chose` : c.by === "picked" ? `Picked from the plan: ${c.why || "change it with " + first + " if they want"}` : `${c.worker || "The worker"} chose: ${first} didn't mind`);
+export const chosenLine = (c, first) => (c.custom ? `${c.worker || "The worker"} wrote this focus${c.by === "resident" ? ` with ${first}` : ""}` : c.by === "resident" ? `${first} chose` : c.by === "picked" ? `${/^(what matters|they asked|their goal)/i.test(c.why ?? "") ? "Picked from what they said" : "Picked from the plan"}: ${c.why || "change it with " + first + " if they want"}` : `${c.worker || "The worker"} chose: ${first} didn't mind`);
 
 // After a signed session in week n on `focus`: the planned topic moves later (the usual swap), unless it was worked on too.
 // A 5+ risk the move would leave too long gets a quick check-in next week. null when the plan needn't change.

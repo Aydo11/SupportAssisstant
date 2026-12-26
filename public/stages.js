@@ -25,7 +25,7 @@ export const stageHref = (key, id) => { const s = STAGES[stageAt(key)]; return s
 // Which stage a session-screen task belongs to. The guide's first step (looking back) and the questions are the check-in;
 // the guide's last step agrees what's next; safeguarding and how it felt close the session.
 export function taskStage(t, tasks) {
-  if (t.kind === "ask") return "checkin";
+  if (t.kind === "ask" || t.kind === "promise") return "checkin";
   if (t.kind === "safe" || t.kind === "felt") return "felt";
   if (t.kind === "agree") return "next";
   if (t.stage) return t.stage; // a Write your own step keeps the stage the worker gave it
@@ -116,7 +116,7 @@ export const CHIPS = {
   where: ["Resident's room", "Office", "Out in the community", "By phone"],
   barriers: ["None", "Missed appointment", "No phone credit", "Agency did not answer", "Not ready yet"],
   done: ["Filled in the form together", "Made the call together", "Wrote the budget together", "Booked the appointment"],
-  who: (first, me) => [["Them", first], ["Me", me], ["Both", `${first} and ${me}`]],
+  who: (first, me) => [["Them", first], ["Me", me], ["Both", `${first} and ${me}`], ["Our service", "Our service"]],
   when: [["Tomorrow", 1], ["In a week", 7], ["Next visit", 0]],
 };
 // The date a when-chip means: tomorrow, a week on, or the next planned visit (given).

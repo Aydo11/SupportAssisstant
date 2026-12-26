@@ -15,10 +15,10 @@ const prepared = [{ text: "Last time we agreed to look at college courses. Did y
 test("before the focus: 3 questions at most, last time's step first, near-identical ones once, the rest optional", () => {
   assert.equal(ASK_MAX, 3);
   const qs = readyQuestions(open, prepared, undefined, "Sam").map((q) => q.text);
-  assert.deepEqual(qs, ["Last time we agreed to look at college courses. How did that go?", "Last time you were going to bring any letters. How did that go?", 'Last time you said "I just stay in my room". How has that been?']);
+  assert.deepEqual(qs, ["Last time you were going to bring any letters. How did that go?", 'Last time you said "I just stay in my room". How has that been?', "The walking group was on Saturdays. Would you like to try it?"]);
   const more = moreQuestions(open, prepared, "Sam").map((q) => q.text);
-  assert.deepEqual(more, ["The walking group was on Saturdays. Would you like to try it?", "How have things been for you since last time?"]);
-  assert.ok(!more.some((q) => /college/.test(q)), "the second college question is the same as the first: asked once");
+  assert.deepEqual(more, ["How have things been for you since last time?"]);
+  assert.ok(![...qs, ...more].some((q) => /college/.test(q)), "the college step is Jo's: it is on What we said we would do, never asked as if it were Sam's");
   // The session screen gets the same 3 as tasks, and nothing from More.
   const asks = liveTasks(liveSteps({ mainFocus: "Money" }), readyQuestions(open, prepared, undefined, "Sam")).filter((t) => t.kind === "ask");
   assert.deepEqual(asks.map((t) => t.title), qs);

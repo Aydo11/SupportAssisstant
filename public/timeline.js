@@ -6,6 +6,7 @@ import { classify, MISSED_MODES } from "./rmstypes.js";
 import { missedInRow } from "./attempt.js";
 import { placeholders } from "./guide.js";
 import { askAbout } from "./voice.js";
+import { promises } from "./sidebyside.js";
 
 const DAY = 864e5;
 export const WELLBEING_PER_WEEK = 3;
@@ -158,7 +159,9 @@ export function openItems(r) {
     if (s.type === "Missed") { open = open.map((x) => (x.due && x.due <= s.date ? { ...x, missedOn: x.missedOn ?? s.date } : x)); if (s.attempt) open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id, attempt: true }))); continue; }
     if (s.imported && !s.followUps) { /* an old record brought in: it answers nothing, so it closes nothing */ }
     else if (!s.followUps) open = [];
-    else for (const f of s.followUps) if (f.status === "done" || f.status === "dropped") open = open.filter((x) => !(x.text === f.text && x.from === f.from));
+    else for (const f of s.followUps) { const it = (x) => x.text === f.text && x.from === f.from;
+      if (["done", "dropped"].includes(f.status) || f.to) open = open.filter((x) => !it(x)); // to: what got in the way became our job, on this list in its place
+      else if (f.due) open = open.map((x) => (it(x) ? { ...x, due: f.due, moved: f.reason ?? "" } : x)); } // our own promise, given a new date and the reason
     open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id })), ...s.actions.filter((a) => a.status === "pending").map((a) => ({ text: a.text, due: "", from: s.date, ...(a.ask && { ask: a.ask }) }))); // ask: a referral's own question (taps.js). An action's "when" is when it was recorded, not a due date
   }
   return open;
@@ -211,6 +214,8 @@ export function nextStepProblem(steps = []) {
   const filled = steps.filter((x) => String(x.text ?? "").trim() || String(x.who ?? "").trim());
   if (!filled.length) return "Add a next step, the date and who will do it.";
   const bad = filled.find((x) => !String(x.text ?? "").trim() || !/^\d{4}-\d{2}-\d{2}$/.test(x.due ?? "") || !String(x.who ?? "").trim());
+  const noName = filled.find((x) => /^our service$/i.test(String(x.who).trim())); // a service's job has a person's name on it, or nobody does it
+  if (!bad && noName) return `Next step "${noName.text}" needs the name of the person who will do it.`;
   return bad ? `Next step "${bad.text || "(no text)"}" needs ${[!String(bad.text ?? "").trim() && "what", !/^\d{4}-\d{2}-\d{2}$/.test(bad.due ?? "") && "a date", !String(bad.who ?? "").trim() && "who does it"].filter(Boolean).join(" and ")}.` : "";
 }
 
@@ -270,10 +275,10 @@ export function keepTold(note, safeguardingNote) {
 // and no sentence is copied from an earlier note. Returns the problems found.
 // today: everything given for this visit, taps too. A repeated sentence is copying when the worker typed it, or when it is mostly not from today
 // (the AI brought it from an old note). The app's own set sentences ("No proof was saved…", "Their room was clean and tidy.") are neither.
-export function rmsProblems(text, { answers = [], sources = "", earlier = [], today = null, typed: own = answers }) {
+export function rmsProblems(text, { answers = [], sources = "", earlier = [], today = null, typed: own = answers, asked = [] }) {
   const quotes = [...String(text ?? "").matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2]);
   const known = datesIn(sources), typed = phrases5(own.join("\n")), given = new Set(norm(`${today} ${RMS_SAID}`).split(" ")),
-    copied = repeatedSentence(text, earlier, today === null ? undefined : (x) => { const key = norm(x).split(" ").filter((k) => k.length > 3 && !RMS_STOP.has(k)); return [...phrases5(x)].some((p) => typed.has(p)) || key.filter((k) => !given.has(k)).length > key.length / 2; });
+    copied = repeatedSentence(text, earlier, today === null ? undefined : (x) => { if (asked.some((q) => norm(q).includes(norm(x)))) return false; /* a question asked again today is not a copied line */ const key = norm(x).split(" ").filter((k) => k.length > 3 && !RMS_STOP.has(k)); return [...phrases5(x)].some((p) => typed.has(p)) || key.filter((k) => !given.has(k)).length > key.length / 2; });
   const cut = (t) => (t.length > 90 ? `${t.slice(0, 90)}…` : t);
   return [...quotes.filter((q) => !answers.some((a) => String(a ?? "").includes(q))).map((q) => `The note quotes "${cut(q)}", but that is not in what the resident said: check their words in Questions, then write the note again.`),
     ...[...datesIn(text)].filter(([k]) => !known.has(k)).map(([, raw]) => `The note mentions ${raw}, but that date is not in the session or the file: check the dates, then write the note again.`),
@@ -658,8 +663,10 @@ const sameQ = (a, b) => { if (a === b) return true; const x = keyWords(a), y = k
 const LAST = /\blast time\b|\bwere going to\b|\bwe agreed\b/i;
 export const sameStep = (carriedQ, prepQ) => LAST.test(prepQ) && [...keyWords(carriedQ)].filter((w) => keyWords(prepQ).has(w)).length >= 2;
 function allQuestions(open, questions, first) {
+  const every = open;
+  if (first) { const ours = new Set(promises(open, first).map((x) => x.i)); open = open.filter((x, i) => !ours.has(x.key ?? i)); } // what we said we would do has its own screen: never asked as if it were theirs
   const fu = [...new Set([...open.filter((x) => x.ask), ...open.filter((x) => !x.ask)].slice(0, 3).map((x) => askAbout(x, first)).filter(Boolean))], own = fu.filter((t) => t !== GENERIC); // a shared activity's own follow-up first
-  const all = questions.filter((q) => q?.text && !open.some((x) => q.text.includes(x.text)) && !own.some((t) => sameStep(t, q.text))), lead = all.filter((q) => q.forRisk === SINCE_Q), prep = all.filter((q) => q.forRisk !== SINCE_Q);
+  const all = questions.filter((q) => q?.text && !every.some((x) => q.text.includes(x.text)) && ![...own, ...every.map((x) => askAbout(x, first))].some((t) => sameStep(t, q.text))), lead = all.filter((q) => q.forRisk === SINCE_Q), prep = all.filter((q) => q.forRisk !== SINCE_Q);
   const order = [...lead, ...own.slice(0, 2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(0, 1), ...own.slice(2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(1),
     ...(fu.includes(GENERIC) && !lead.length ? [{ text: GENERIC, forRisk: "Last time's next step" }] : [])];
   if (!own.length && order.at(-1)?.text === GENERIC) order.unshift(order.pop()); // no clear step to ask about: the general one is the follow-up

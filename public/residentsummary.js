@@ -41,7 +41,7 @@ export function residentSummary(r, noteId, { others = [], today = "" } = {}) {
   const body = f.did || String(n.text ?? "").split(/\bNext steps?:/)[0];
   const did = concern ? [] : sentences(body).filter((x) => !/^[A-Z][\w' ]{0,25}:\s/.test(x) && !new RegExp(`^${first.replace(/[^\w'-]/g, "")} said\\b`).test(x)).filter((x) => ok(x));
   // Their words exactly as kept with the note; an older note has them only as quotes in its text.
-  const own = [n.words, n.wentWell, n.felt?.words].filter((x) => typeof x === "string" && x.trim() && !notSaid(x)).map((x) => [x.trim().replace(/^["“]([^"“”]*)["”]$/, "$1") + (x.length === 300 ? "…" : "")]); // older notes kept only 300 letters of each
+  const own = [n.words, n.agreed?.matters, n.agreed?.helped, n.wentWell, n.felt?.words].filter((x) => typeof x === "string" && x.trim() && !notSaid(x)).map((x) => [x.trim().replace(/^["“]([^"“”]*)["”]$/, "$1") + (x.length === 300 ? "…" : "")]); // older notes kept only 300 letters of each
   const quoted = own.length || n.words != null ? own : sentences(body).flatMap((x) => quotesIn(x).map((q) => [q, x]));
   const said = concern ? [] : [...new Map(quoted.map((q) => [q[0], q])).values()].filter(([q, x]) => ok(q, x)).map(([q]) => `“${q}”`);
   const visit = s.nextSteps.find((x) => x.due && NEXT.test(x.text));

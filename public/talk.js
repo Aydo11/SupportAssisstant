@@ -70,7 +70,7 @@ export function threadHtml({ tasks = [], at = 0, live = {}, draft = {}, first = 
     const why = t(o.what || o.why), res = `${OUTCOME[o.s]}${why ? `: ${why}` : ""}`;
     if (x.kind === "ask") return `${ask(x.title)}${t(draft[x.id]) ? them(esc(t(draft[x.id])), hm(live.saidAt?.[x.id]), change(k, x.title)) : line(esc(res), change(k, x.title))}${caps(k)}`;
     const text = x.kind === "agree" ? `Next step: ${(live.next ?? []).filter((y) => t(y.text)).map(nextLine).join("; ") || res}` : x.kind === "safe" ? (o.worry ? quiet((live.caps ?? []).filter((c) => c.k === "worry")) : o.s === "done" ? "Safeguarding check: no worries" : `Safeguarding check: ${res}`)
-      : x.kind === "felt" ? `How it felt: ${FELT[live.felt?.pick] ?? res}` : stepResults([x], { 0: o }, first)[0];
+      : x.kind === "promise" && o.s === "done" ? "We went through what we said we would do" : x.kind === "felt" ? `How it felt: ${FELT[live.felt?.pick] ?? res}` : stepResults([x], { 0: o }, first)[0];
     return line(`${o.s === "done" ? TICK : ""}${esc(text)}`, change(k, x.title)) + caps(k);
   };
   const turn = !!live.wellTurn && at === 0; // the first question is answered and the going-well one is being asked now

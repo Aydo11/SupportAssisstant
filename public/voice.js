@@ -85,6 +85,9 @@ export function readBack(note, steps = [], { first = "you", worker = "", input =
   return [
     did && { label: "What we did", text: did },
     own && { label: "What you did", text: own },
+    input.agreed?.matters && { label: "What matters to you", text: `“${input.agreed.matters}”` },
+    input.agreed?.helped && { label: "What would tell you it helped", text: `“${input.agreed.helped}”` },
+    // What someone else told us is not read out: it may be private to them. The sign page says it goes in the record.
     came && { label: "What came of it", text: came },
     ...steps.filter((x) => x?.text).map((x) => ({ label: "What's next", text: `${toYou(firstSentence(x.text, 200), first).replace(/\.$/, who(x.who) || x.due ? "" : ".")}${who(x.who) ? `. Who: ${who(x.who)}` : ""}${x.due ? `. By: ${dayName(x.due)}` : ""}` })),
   ].filter((l) => l && !STAFF_ONLY.test(l.text) && !/NOT GIVEN/.test(l.text)); // a gap is for the worker to fill, not to read out

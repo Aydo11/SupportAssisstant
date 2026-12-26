@@ -101,8 +101,11 @@ textarea.pl-in { padding: 12px 14px; resize: vertical; }
 .pl-chip > span:not(.pl-sr) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pl-chip:active { transform: translateY(2px); background: var(--tint); }
 .pl-more summary { display: inline-flex; align-items: center; min-height: 48px; color: var(--act); font-weight: 650; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
-.pl-listed { gap: 8px; }
-.pl-listed .pl-more { justify-self: start; }
+.pl-fold { gap: 0; padding-block: 8px; }
+.pl-fold .pl-more { justify-self: start; min-height: 48px; }
+.pl-more .pl-i { transition: transform .16s var(--out); }
+.pl-more[aria-expanded=true] .pl-i { transform: rotate(180deg); }
+.pl-in-fold { display: grid; gap: 16px; padding: 8px 0 12px; }
 .pl:has(.pl-ask) h1 { font-size: 1.25rem; }
 .pl:has(.pl-ask) .pl-book { display: none; }
 .pl:has(.pl-ask) .pl-top { margin-bottom: 10px; gap: 0; }
@@ -193,6 +196,8 @@ textarea.pl-in { padding: 12px 14px; resize: vertical; }
   @keyframes pl-hold { 0%, 99% { background: var(--tint); } }
 }
 @media print {
+  body > :not(#mp-paper):has(.pl) { display: block !important; } /* the shell hides everything but its own paper */
+  body:has(.pl) { background: #fff; } body:has(.pl) :is(#mp-paper, .mp-top, .mp-support) { display: none; }
   .pl { --bg: #fff; --card: #fff; --ink: #000; --muted: #333; --act: #205B61; --calm: #fff; padding: 0; max-width: none; }
   .pl-nav, .pl-live, .pl-actions, .pl-offers, .pl-try, .pl-keep, .pl-readout, .pl-more, .pl-add, .ti-top button, .pl-picture .pl-pick, .pl-hint, .pl-row .pl-i { display: none !important; }
   .pl-result { display: block; }

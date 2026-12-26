@@ -61,7 +61,7 @@ const ART = {
   topay: ENVELOPE,
 };
 // How often, as five weeks with a coin on each day it falls.
-const OFTEN = { once: [[1, 2]], week: [[0, 2], [1, 2], [2, 2], [3, 2], [4, 2]], fortnight: [[0, 2], [2, 2], [4, 2]], "4weeks": [[0, 2], [4, 2]], month: [] };
+const OFTEN = { once: [[1, 2]], week: [[0, 2], [1, 2], [2, 2], [3, 2], [4, 2]], fortnight: [[0, 2], [2, 2], [4, 2]], "4weeks": [[0, 2], [4, 2]], month: [], twice: [[1, 1], [1, 4]], daily: [0, 1, 2, 3, 4, 5, 6].map((x) => [1, x]) };
 const often = (k) => (r) => {
   if (k === "month") { for (const x of [1, 17]) { r(x, 3, 14, 17, "#fffaf0"); r(x, 3, 14, 4, "#4f7083"); r(x, 19, 14, 1, "#c4bba7"); for (let y = 9; y < 18; y += 3) for (let c = 0; c < 4; c++) r(x + 1 + c * 3, y, 2, 2, "#ddd5c3"); r(x + 4, 11, 4, 4, "#d9b36a"); r(x + 4, 11, 3, 1, "#f0d79c"); } return; }
   r(2, 1, 28, 22, "#fffaf0"); r(2, 22, 28, 1, "#c4bba7");

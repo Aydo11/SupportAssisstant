@@ -26,6 +26,7 @@ import { stopsFor, UNFINISHED } from "./public/journey.js";
 import { forcedCheckIns, otherFocus, chosenLine, planAfterSession, thisWeekOf, focusKey, focusMoved } from "./public/focus.js";
 import { wellLine, feltLine, bareQuote, ideaOf, ideaLabel, sizeOf, SIZES, readBackLine, readBackProblem } from "./public/voice.js";
 import { crmFrom } from "./public/compile.js";
+import { cleanFollowUps, cleanAgreed, cleanOthers, sideWords, followLine, addPart, agreedText, mattersHead, otherLine, OTHERS_HEAD, kindOf } from "./public/sidebyside.js";
 import { cleanReferrals, refLine, refActions, cleanAbout, proofSays, cleanEvidence, evidLine } from "./public/taps.js";
 import { checkTell } from "./public/tell.js";
 import { FOLDERS, withEvents, folderName, visitNeeds, DOCX, staffOnly, staffFiles, STAFF_LABEL } from "./public/filemeta.js";
@@ -73,7 +74,7 @@ import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf
 import { raiseRequest, requestEvent, requestsFor, requestList, tenantState, batchEvent, batchState, batchFigures, fileGaps, BATCH_WORD, WANTS } from "./public/requests.js";
 import { linesOf, matchLines } from "./councillist.js";
 import { zipStream } from "./packzip.js";
-import { checkPlan, checkPrefs, cardOp, forStaff, replyOp, waiting, demoCards } from "./tenant.js";
+import { checkPlan, checkPrefs, cardOp, forStaff, replyOp, promiseNews, waiting, demoCards } from "./tenant.js";
 import { seriousIn } from "./public/advice.js";
 import { cell } from "./public/exportlog.js";
 import { wholeFile, wholeCsv, wholePdfBlocks, coveredTo } from "./public/wholefile.js";
@@ -2111,6 +2112,8 @@ const routes = {
     b.wordsKind = b.wordsKind === "own" && !notSaid(words) ? "own" : "quote"; // "own": the worker's words for what they said, never in quote marks
     b.wordsTranslation = b.wordsKind === "own" || notSaid(words) ? "" : String(b.wordsTranslation ?? "").trim().slice(0, 1000);
     b.referrals = cleanReferrals(b.referrals);
+    const flat = (o) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, typeof v === "string" ? line(v) : v])), flats = (l) => (Array.isArray(l) ? l : []).map(flat);
+    b.others = cleanOthers(flats(b.others)); b.agreed = cleanAgreed(flat(b.agreed)); b.followUps = flats(b.followUps); b.nextSteps = flats(b.nextSteps);
     // What each photo shows and the step it supports, and what was told or seen with no file: only this visit's steps and files.
     const stepTitles = liveSteps(s.prep ?? {}).map((x) => x.title), proofName = (f) => (s.proofs ?? []).find((p) => p.file === f)?.name ?? "";
     b.proofAbout = cleanAbout(b.proofAbout, { steps: stepTitles, files: (Array.isArray(b.proofFiles) ? b.proofFiles : []).filter(proofName) });
@@ -2122,7 +2125,7 @@ const routes = {
     if (when === "late") bad(LATE);
     sess.date = b.date || sess.date;
     if (!words) bad("Add what the resident said, in their words.");
-    if ((b.followUps || []).some((f) => f.status === "dropped" && !String(f.reason || "").trim())) bad("Give the reason for each action you drop.");
+    if ((b.followUps || []).some((f) => f.status === "dropped" && f.answer !== "changed" && !String(f.reason || "").trim())) bad("Give the reason for each action you drop.");
     if ("safeguarding" in b && !["none", "concern"].includes(b.safeguarding)) bad("Answer the safeguarding check: any concerns today?");
     // "Yes, I'm worried" in the write-up tells the manager like the Worried? button: once, so not again when Worried? was
     // already pressed for this session or the write-up is redrafted.
@@ -2131,7 +2134,7 @@ const routes = {
     const visit = "safeguarding" in b ? `\nABOUT THE VISIT: ${b.start ? `started ${b.start}` : "[start NOT GIVEN]"}, ${b.duration || "[length NOT GIVEN]"}, ${b.how || "in person"}, at ${line(b.location) || "[place NOT GIVEN]"}. Who was there: ${line(b.present) || "[NOT GIVEN]"}.${b.interpreter ? ` Interpreter: ${line(b.interpreter)}.` : ""}
 HOW THE RESIDENT PRESENTED (worker's observation): ${[...(b.presented || []), line(b.presentedNote)].filter(Boolean).join("; ") || "[NOT GIVEN]"}
 ROOM OR HOME: ${line(b.home) || "[NOT GIVEN]"}
-SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.safeguardingNote)}${concernSent(s.flags, sess.date, ukDay, ukTime, line(b.safeguardingNote))}` : worryLines([b.words, b.wentWell, b.summary, b.outcome, ...(b.answers ?? []).map((a) => a?.a)]).length ? "Something said today may be a worry (see the resident's words)" : "No concerns today"}
+SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.safeguardingNote)}${concernSent(s.flags, sess.date, ukDay, ukTime, line(b.safeguardingNote))}` : worryLines([b.words, b.wentWell, b.summary, b.outcome, ...sideWords(b), ...(b.answers ?? []).map((a) => a?.a)]).length ? "Something said today may be a worry (see the resident's words)" : "No concerns today"}
 TIME ON EACH ACTIVITY: ${(b.timeOn || []).filter((t) => t.what).map((t) => `${line(t.what)}${+t.mins ? ` (${+t.mins} minutes)` : ""}`).join("; ") || "[NOT GIVEN]"}
 WHAT THE RESIDENT DID THEMSELVES: ${line(b.residentDid) || "[NOT GIVEN]"}
 BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[NOT GIVEN]"}` : ""; // notDone: steps not done today, from the session screen
@@ -2139,7 +2142,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const prompts = RMS_PROMPTS.map(([k, q]) => [q, line(b.prompts?.[k])]).filter(([, a]) => a);
     const answers = [`SUPPORT TYPE (RMS): ${sessionType(b.supportType)}. MODE (RMS): ${sessionMode(b.how)}.`, ...(b.answers || []).map((a, i) => `Q${i + 1}: ${a.q}\nRESIDENT ANSWER (as typed): ${a.a}${String(a.a ?? "").trim() ? "" : { not: "\n(Not asked today: never say it was asked.)", no: "\n(They did not want to answer: say so, no more.)" }[a.s] ?? ""}`),
       ...(prompts.length ? [`RMS PROMPTS (worker's answers, use them where they fit): ${prompts.map(([q, a]) => `${q}: ${a}`).join("; ")}`] : [])].join("\n");
-    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextVisitDate(view(r), sess.date)}${s.prep?.choice?.type ? `\nKIND OF SESSION: ${SESSION_TYPES[s.prep.choice.type]?.label}.` : ""}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}.${s.prep.choice.custom ? ` The worker wrote this focus in their own words (Write your own), AI-assisted and checked by the worker. ${s.prep.choice.custom.linked || "Not linked to the plan"}.` : ""} ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : s.prep.choice.by === "picked" ? `Picked from the plan and risks (${s.prep.choice.why}); ${s.prep.choice.worker} kept it` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || (b.goalNone ? "none of the plan's goals today (the worker said so)" : goalsOf(view(r)).length ? "[NOT GIVEN]" : "no goals listed on the support plan yet")}\n${notSaid(words) ? `RESIDENT'S OWN WORDS: none: ${notSaidLine(r.name.split(" ")[0], notSaid(words))} (say so plainly: no quote, rating or feeling for them)` : b.wordsKind === "own" ? `RESIDENT'S OWN WORDS: none: ${wordsLine("", words, { kind: "own" })} (say so plainly: keep that label, never in quote marks)` : `RESIDENT'S OWN WORDS (quote exactly): "${words}"`}${b.wordsTranslation ? `\nTRANSLATION OF THEIR WORDS (not a quote: label it "Translation:", never in quote marks): ${line(b.wordsTranslation)}` : ""}${((l) => (l.length ? `\nSTEP RESULTS (the worker's taps; each means only what it says): ${l.map(line).join("; ")}` : ""))((b.stepResults || []).filter((x) => !String(b.summary ?? "").includes(x)))}\nFOLLOW-UP FROM LAST TIME: ${(b.followUps || []).map((f) => `${f.text}: ${f.status}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason ? ` (dropped: ${f.reason})` : ""}`).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${shown ? `\nWHAT THE PROOF SHOWS (worker's taps): ${shown}` : ""}${noFile ? `\nEVIDENCE WITH NO FILE (told or seen, not proof): ${noFile}` : ""}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${b.referrals.length ? `\nREFERRALS AND APPOINTMENTS (actions; one not confirmed is never an outcome): ${b.referrals.map(refLine).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""} ${((l) => (l.length ? ` [${l.join("; ")}]` : ""))([ideaOf(x.idea) && `idea: ${ideaLabel(x.idea, r.name.split(" ")[0], b.worker || r.worker)}`, sizeOf(x.size) && SIZES[x.size].toLowerCase()].filter(Boolean))}`).join("; ")}` : ""}${String(b.wentWell ?? "").trim() ? `\nWHAT'S GOING WELL (resident's words, quote exactly): ${String(b.wentWell).trim().slice(0, 300)}` : ""}${b.felt?.pick ? `\nHOW THE RESIDENT FELT IT WENT: ${feltLine("", { pick: b.felt.pick, words: String(b.felt.words ?? "").trim().slice(0, 300) }).replace(/^ said today felt: /, "")}` : ""}${s.prep?.guide?.material?.title ? `\nMATERIAL USED: ${s.prep.guide.material.title}` : ""}${ownTell(b.tell) ? `\nTOLD BY THE WORKER (Tell me about the visit, their own account): ${line(ownTell(b.tell)).slice(0, 3000)}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
+    const input = `${context(r)}\n\nSESSION: ${b.duration || "[NOT GIVEN]"}, ${b.how || "in person"}. Worker: ${b.worker || r.worker}.${visit}\n${answers}\nWORKER SUMMARY:\n${String(b.summary || "").replace(/\s*\n\s*/g, " ")}\nSESSION DATE: ${sess.date}\nSTART: ${b.start || ""}\nNEXT PLANNED SESSION: ${nextVisitDate(view(r), sess.date)}${s.prep?.choice?.type ? `\nKIND OF SESSION: ${SESSION_TYPES[s.prep.choice.type]?.label}.` : ""}${s.prep?.choice ? `\nFOCUS CHOSEN: ${s.prep.choice.title}.${s.prep.choice.custom ? ` The worker wrote this focus in their own words (Write your own), AI-assisted and checked by the worker. ${s.prep.choice.custom.linked || "Not linked to the plan"}.` : ""} ${s.prep.choice.by === "resident" ? `${r.name.split(" ")[0]} chose it (the resident's choice)` : s.prep.choice.by === "picked" ? `Picked from the plan and risks (${s.prep.choice.why}); ${s.prep.choice.worker} kept it` : `${s.prep.choice.worker} chose it because ${r.name.split(" ")[0]} didn't mind`}.` : ""}\nRISKS WORKED ON (risk assessment): ${(b.risks || []).map((n) => `${n} (risk score ${r.risks.find((k) => k.name === n)?.score ?? "[NOT GIVEN]"})`).join("; ") || "[NOT GIVEN]"}\nSUPPORT PLAN GOALS WORKED ON: ${(b.goals || []).join("; ") || (b.goalNone ? "none of the plan's goals today (the worker said so)" : goalsOf(view(r)).length ? "[NOT GIVEN]" : "no goals listed on the support plan yet")}\n${notSaid(words) ? `RESIDENT'S OWN WORDS: none: ${notSaidLine(r.name.split(" ")[0], notSaid(words))} (say so plainly: no quote, rating or feeling for them)` : b.wordsKind === "own" ? `RESIDENT'S OWN WORDS: none: ${wordsLine("", words, { kind: "own" })} (say so plainly: keep that label, never in quote marks)` : `RESIDENT'S OWN WORDS (quote exactly): "${words}"`}${b.wordsTranslation ? `\nTRANSLATION OF THEIR WORDS (not a quote: label it "Translation:", never in quote marks): ${line(b.wordsTranslation)}` : ""}${((l) => (l.length ? `\nSTEP RESULTS (the worker's taps; each means only what it says): ${l.map(line).join("; ")}` : ""))((b.stepResults || []).filter((x) => !String(b.summary ?? "").includes(x)))}\nFOLLOW-UP FROM LAST TIME: ${cleanFollowUps(b.followUps).map((f) => line(followLine(f))).join("; ") || "none"}\nPROOF SAVED: ${[b.proof, ...(b.proofNames || [])].filter(Boolean).join("; ") || "none"}${shown ? `\nWHAT THE PROOF SHOWS (worker's taps): ${shown}` : ""}${noFile ? `\nEVIDENCE WITH NO FILE (told or seen, not proof): ${noFile}` : ""}${b.outcome ? `\nWHAT CAME OUT OF IT (worker): ${String(b.outcome).replace(/\s*\n\s*/g, " ")}` : ""}${(b.actions || []).length ? `\nACTIONS: ${b.actions.map((a) => `${a.text} (${a.status})`).join("; ")}` : ""}${b.referrals.length ? `\nREFERRALS AND APPOINTMENTS (actions; one not confirmed is never an outcome): ${b.referrals.map(refLine).join("; ")}` : ""}${(b.nextSteps || []).length ? `\nAGREED NEXT STEPS: ${b.nextSteps.map((x) => `${x.text}${x.due ? ` by ${x.due}` : ""}${x.who ? `, ${x.who}` : ""} ${((l) => (l.length ? ` [${l.join("; ")}]` : ""))([ideaOf(x.idea) && `idea: ${ideaLabel(x.idea, r.name.split(" ")[0], b.worker || r.worker)}`, sizeOf(x.size) && SIZES[x.size].toLowerCase()].filter(Boolean))}`).join("; ")}` : ""}${String(b.wentWell ?? "").trim() ? `\nWHAT'S GOING WELL (resident's words, quote exactly): ${String(b.wentWell).trim().slice(0, 300)}` : ""}${b.felt?.pick ? `\nHOW THE RESIDENT FELT IT WENT: ${feltLine("", { pick: b.felt.pick, words: String(b.felt.words ?? "").trim().slice(0, 300) }).replace(/^ said today felt: /, "")}` : ""}${s.prep?.guide?.material?.title ? `\nMATERIAL USED: ${s.prep.guide.material.title}` : ""}${ownTell(b.tell) ? `\nTOLD BY THE WORKER (Tell me about the visit, their own account): ${line(ownTell(b.tell)).slice(0, 3000)}` : ""}${gaps.length ? `\nWORKER'S ANSWERS TO EARLIER QUESTIONS (facts, in the worker's words): ${gaps.map((g) => `${g.q} Answer: ${g.a}`).join(" | ")}` : ""}`;
     const note = b.plain ? plainNote(input) : await writeNote(MOCK ? input.replaceAll("[Mock] ", "") : input, SESSION_RULES.maxWordsDetails, ask);
     if (![b.proof, ...(b.proofNames || [])].some(Boolean)) { // nothing really in Proofs: never let the note claim it is
       note.rmsDetails = notSavedYet(note.rmsDetails);
@@ -2169,6 +2172,9 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     const wc = note.sections.find((x) => /^what changed/i.test(x.heading));
     if (well) wc.text = `${wc.text}\n${well}`;
     if (felt) { const about = note.sections.find((x) => /^about the visit/i.test(x.heading)) ?? wc; about.text = `${about.text}\n${felt}`; }
+    // Their own words on what matters, and someone else's view: two parts of their own, added by code, never given to the AI to reword or join up.
+    if (b.agreed) addPart(note, mattersHead(first), agreedText(b.agreed, first), "resident");
+    if (b.others.length) addPart(note, OTHERS_HEAD, b.others.map(otherLine).join(" "), "worker");
     const withOutcome = (t) => `${t}${/what came out of it/i.test(t) ? "" : `\n\nWhat came out of it: ${cameOut}`}${/what changed/i.test(t) ? "" : `\n\nWhat changed: ${quoteLine}`}`;
     // Their words, word for word in the full note too (code, never the AI): what's going well and how they felt it went.
     if (well && !note.rmsDetails.includes(own(b.wentWell))) note.rmsDetails += `\n\nWhat's going well: ${first} said: "${own(b.wentWell)}"`;
@@ -2186,7 +2192,8 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     draft.suggested.push(...carryAsks(draft.input, { first, worker: b.worker || r.worker, nextSession: nextVisitDate(view(r), sess.date), steps: [...(b.nextSteps || []), ...draft.suggested], was: s.draft?.suggested })); // unfinished things, and who checks on them soon
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
     draft.rmsOnly = rmsOnly(note.rmsDetails, note.sections, [note.nextStep, ...(b.nextSteps || []).map((x) => `${x.text} ${x.who}`), ...(b.answers || []).map((a) => a.q)].join(" ")); // lines only in the full note: shown to check, so both copies say the same
-    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: typedWords(b), typed: [...typedWords(b), String(b.residentDid ?? "")], today: `${JSON.stringify(b)} ${r.name} ${s.prep?.choice?.title ?? ""} ${(r.goals ?? []).map((g) => g.text ?? g).join(" ")}`, sources: `${input}\n${todayIso()}`,
+    const theirs = [...typedWords(b), ...Object.values(b.agreed ?? {}), ...cleanFollowUps(b.followUps).map((f) => f.words ?? "")]; // everything they said today
+    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: theirs, typed: [...theirs, ...b.others.map((o) => o.words), String(b.residentDid ?? "")], asked: (b.answers || []).map((a) => String(a?.q ?? "")), today: `${JSON.stringify(b)} ${r.name} ${s.prep?.choice?.title ?? ""} ${(r.goals ?? []).map((g) => g.text ?? g).join(" ")}`, sources: `${input}\n${todayIso()}\n${b.others.length ? `${OTHERS_HEAD}: ${b.others.map(otherLine).join(" ")}` : ""}`,
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
     // What the worker already answered about a worry in this visit stays when the note is written again (added by code, never the AI).
     if (s.draft?.worryAnswers?.length) {
@@ -2273,7 +2280,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
     b.signedBy = me.name; // their own name goes on it, whatever the page sent
     const sess = openSession(s), i = s.draft.input, str = (x) => String(x ?? "").trim().slice(0, 300), long = (x) => String(x ?? "").trim().slice(0, 5000); // long: what they said and what the worker wrote, never cut mid-sentence
-    const nextSteps = agreedSteps({ ...s.draft, input: { nextSteps: Array.isArray(i.nextSteps) ? i.nextSteps : [] } }).map((x) => ({ text: long(x.text), due: isDate(x.due) ? x.due : "", who: str(x.who), idea: ideaOf(x.idea), ...(sizeOf(x.size) && { size: sizeOf(x.size) }), ...(str(x.ask) && { ask: str(x.ask) }) })); // ask: a shared activity's follow-up question
+    const nextSteps = agreedSteps({ ...s.draft, input: { nextSteps: Array.isArray(i.nextSteps) ? i.nextSteps : [] } }).map((x) => ({ text: long(x.text), due: isDate(x.due) ? x.due : "", who: str(x.who), idea: ideaOf(x.idea), ...(sizeOf(x.size) && { size: sizeOf(x.size) }), ...(str(x.ask) && { ask: str(x.ask) }), kind: kindOf(x, r.name.split(" ")[0], b.signedBy) || "tenant", barrier: x.barrier === true || str(x.barrier), ...(str(x.card) && { card: str(x.card) }) })); // kind: whose job it is, from the name on it. barrier: what got in the way that made it. card: the tenant's shared card it answers. ask: a shared activity's follow-up question
     const tenantSig = tenantSigOf(b.tenantSig, i.how), first = r.name.split(" ")[0];
     // Read back to them before they sign: "agreed", or a change they asked for, which the worker makes before signing.
     const rb = b.readBack?.ok ? { ok: true, at: new Date().toISOString() } : str(b.readBack?.change) ? { change: str(b.readBack.change), fixed: !!b.readBack.fixed, at: new Date().toISOString() } : null;
@@ -2303,7 +2310,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
       checkIn: (Array.isArray(i.answers) ? i.answers : []).filter((a) => str(a?.a)).slice(0, 12).map((a) => ({ q: str(a.q), a: String(a.a).trim().slice(0, 1000) })), // every answer as typed, whatever the note writer left out
       nextSteps, tenantSig, words: i.wordsKind === "own" ? "" : long(i.words), ...(i.wordsKind === "own" && { ownWords: long(i.words) }), ...(str(i.wordsTranslation) && { wordsTranslation: long(i.wordsTranslation) }), ...(str(i.wentWell) && { wentWell: long(i.wentWell) }),
       ...((i.felt?.pick in { good: 1, ok: 1, bad: 1 } || str(i.felt?.words)) && { felt: { pick: i.felt.pick in { good: 1, ok: 1, bad: 1 } ? i.felt.pick : "", words: long(i.felt.words) } }), ...(rb && { readBack: rb }), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
-      followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "partly", "no", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
+      followUps: cleanFollowUps(i.followUps), ...(cleanAgreed(i.agreed) && { agreed: cleanAgreed(i.agreed) }), ...(cleanOthers(i.others).length && { others: cleanOthers(i.others) }),
       rms: rmsFields(i, sess, nextSteps, s.draft.note.rmsDetails, b.signedBy),
       // What the worker typed before Elaborate, so an auditor can compare. Label → original text.
       wordCounts: wordCounts(i, s.draft.note),
@@ -2331,6 +2338,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     }
     const crmSummary = withSteps(s.draft.note.crmSummary, nextSteps); // steps accepted after the draft was written
     keepSessionSheets((s.materials ??= []), s.prep?.guide?.material, s.proofs, { by: b.signedBy, at: new Date().toISOString(), noteId }); // the Materials tab keeps today's sheets
+    if (promiseNews(cardsOf(r.id), s.notes.at(-1).followUps, { by: me.name, at: new Date().toISOString() })) mark(myKey(r.id));
     s.draft = s.prep = s.session = s.typing = null;
     if (nextVisit) bookVisit(r, nextVisit, me); // booked while signing
     save();
@@ -2749,6 +2757,19 @@ const ANSWER = { outcome: ["What came out of it", "replace"], proof: ["Proof", "
 routes["POST /api/draft/answer"] = async (r, b) => {
   const d = state(r.id).draft, [heading, how, field = b.key] = ANSWER[b.key] ?? [];
   if (!d) bad("There is no draft note to change.");
+  // Read back, and the tenant puts their own words right: the exact old words are swapped wherever the note has them.
+  if (["words", "matters", "helped"].includes(b.key)) {
+    const box = b.key === "words" ? d.input : (d.input.agreed ??= {}), was = String(box[b.key] ?? "").trim().replace(/^["“]([^"“”]*)["”]$/, "$1"), now = String(b.text ?? "").replace(/["“”]/g, "'").replace(/\s+/g, " ").trim().slice(0, 1000);
+    if (!now) bad("Type their words first.");
+    const old = [was, was.replace(/["“”]/g, "'")].find((x) => x && d.note.sections.some((s) => s.text.includes(`"${x}`) || s.text.includes(`“${x}`)));
+    if (!old) bad("The note does not have those words exactly. Change them in the parts above, then write the note again.");
+    const swap = (x) => ['"', "“"].reduce((out, q) => out.split(q + old).join(q + now), String(x ?? "")); // only where they are quoted: the same word elsewhere is not theirs
+    for (const s of d.note.sections) s.text = swap(s.text);
+    for (const k of ["crmSummary", "rmsDetails"]) d.note[k] = swap(d.note[k]);
+    box[b.key] = now; d.auditStale = true;
+    refreshPattern(r, d); await auditDraft(r, d); save();
+    return d;
+  }
   if (!heading) bad("Unknown part of the note.");
   const text = String(b.text ?? "").replace(/\s+/g, " ").trim().slice(0, 1000);
   if (!text) bad("Type your answer first.");

@@ -25,5 +25,5 @@ export function nextHelp(how, first, title) {
   return { alone: [["Less help", `${first} does the next part alone`, `${first} does the part after ${it} on their own`, first], ["The same again", "To build confidence", `${first} does ${it} on their own again`, first]],
     together: [["Less help", `${first} leads, you sit beside`, `${first} leads on ${it}, with their worker beside them`, first], ["The same again", "Do it together", `Do ${it} together again`]],
     tried: [["A smaller part", "Just the first bit", `Try a smaller part of ${it} together`], ["The same again", "Another go together", `Try ${it} together again`]],
-    blocked: [["Sort what got in the way", "Do that first", `Sort out what stopped ${it}`], ["The same again", "Another go together", `Try ${it} together again`]] }[how] ?? [];
+    blocked: [["I will sort it", "It becomes your job, with a date", `Sort out what stopped ${it}`, "me"], ["Our service will sort it", "Someone else here, with a name and a date", `Sort out what stopped ${it}`, "Our service"], ["The same again", "Another go together", `Try ${it} together again`]] }[how] ?? [];
 }

@@ -107,10 +107,11 @@ export function carried(r) {
     const step = String(x.text).replace(RETRY, ""), fu = checks.filter((f) => f.text === x.text || f.text === step).at(-1), n = notes.find((m) => m.id === x.noteId);
     const failed = notes.some((m) => (m.actions ?? []).some((a) => a.text === step && a.status === "failed"));
     const declined = /^Ask again/i.test(x.text);
-    const didnt = fu?.status === "no" ? `not done${fu.cameOf ? `: ${fu.cameOf}` : ""}` : fu?.status === "partly" ? `only partly done${fu.cameOf ? `: ${fu.cameOf}` : ""}`
+    const said = String(fu?.cameOf || fu?.words || "").trim(), part = fu?.status === "partly" ? `partly worked${said ? `: ${said}` : ""}` : ""; // partly is its own result: progress, never "it did not work"
+    const didnt = fu?.status === "no" ? `not done${said ? `: ${said}` : ""}` : part ? ""
       : declined ? `${first} said no last time` : RETRY.test(x.text) ? "not done last time" : failed ? "it did not work" : "";
     return { text: x.text, step, who: x.who ?? "", due: x.due ?? "", from: x.from, noteId: x.noteId ?? "", blockers: none(n?.barriers) ? "" : n.barriers,
-      preference: x.idea === "theirs" ? `${first}'s own idea` : "", ...(x.missedOn && { missed: "not done: missed visit" }), didnt, instead: didnt ? anotherWay(step, declined || /said no|declin|refus/i.test(didnt), first) : "" };
+      preference: x.idea === "theirs" ? `${first}'s own idea` : "", ...(part && { part }), ...(x.missedOn && { missed: "not done: missed visit" }), didnt, instead: didnt ? anotherWay(step, declined || /said no|declin|refus/i.test(didnt), first) : "" };
   });
 }
 
@@ -160,7 +161,7 @@ export function checkCard(r, p, today, { esc, nice }) {
   if (!checks.length && !steps.length && !act) return "";
   return `<div class="card gr-checks"><h2>Check before you go</h2>
     ${checks.length ? `<ul class="brief">${checks.map((c) => `<li class="warn-text">${esc(c.text)}${src(c.date, c.href)}</li>`).join("")}</ul>` : ""}
-    ${steps.length ? `<div class="label">Carried forward</div><ul class="brief">${steps.map((c) => `<li><b>${esc(c.step)}</b> <span class="muted">· ${esc(c.who || "who?")}${c.due ? `, by ${esc(nice(c.due))}` : ""}${c.preference ? ` · ${esc(c.preference)}` : ""}</span>${c.missed ? ` <span class="warn-text">· ${esc(c.missed)}</span>` : ""}${src(c.from, c.noteId && `#/visit/${r.id}/${c.noteId}`)}${c.didnt && c.blockers ? `<div class="muted">Got in the way: ${esc(c.blockers)}</div>` : ""}${c.instead ? `<div><span class="warn-text">${esc(c.didnt)}.</span> ${esc(c.instead)}</div>` : ""}</li>`).join("")}</ul>` : ""}
+    ${steps.length ? `<div class="label">Carried forward</div><ul class="brief">${steps.map((c) => `<li><b>${esc(c.step)}</b> <span class="muted">· ${esc(c.who || "who?")}${c.due ? `, by ${esc(nice(c.due))}` : ""}${c.preference ? ` · ${esc(c.preference)}` : ""}</span>${c.missed ? ` <span class="warn-text">· ${esc(c.missed)}</span>` : ""}${src(c.from, c.noteId && `#/visit/${r.id}/${c.noteId}`)}${c.part ? `<div class="muted">${esc(c.part.replace(/^./, (l) => l.toUpperCase()))}</div>` : ""}${c.didnt && c.blockers ? `<div class="muted">Got in the way: ${esc(c.blockers)}</div>` : ""}${c.instead ? `<div><span class="warn-text">${esc(c.didnt)}.</span> ${esc(c.instead)}</div>` : ""}</li>`).join("")}</ul>` : ""}
     ${act ? `<div class="label">Today's activity</div><div><b>${esc(act.name)}</b>${act.fresh ? ` <span class="pill soft">New for ${esc(first)}</span>` : ""}</div>${act.easier ? `<div class="muted">If it's too much: ${esc(act.easier)}</div>` : ""}` : ""}</div>`;
 }
 

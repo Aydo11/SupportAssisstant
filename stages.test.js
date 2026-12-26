@@ -96,7 +96,7 @@ test("chip taps feed the write-up exactly as typing does", () => {
   const tapped = writeUpFill({}, { steps: [], live: { out: [], caps: [], next: [{ text: "Post the form", who: "Alex", due: "2026-12-20", idea: "theirs" }], seemed: ["Settled"] }, first: "Alex", me: "Jo Bloggs" });
   for (const [k, v] of Object.entries(typed)) assert.deepEqual(tapped[k], v, k);
   // Who and when chips give the same words a worker would type.
-  assert.deepEqual(CHIPS.who("Alex", "Jo Bloggs").map(([, v]) => v), ["Alex", "Jo Bloggs", "Alex and Jo Bloggs"]);
+  assert.deepEqual(CHIPS.who("Alex", "Jo Bloggs").map(([, v]) => v), ["Alex", "Jo Bloggs", "Alex and Jo Bloggs", "Our service"]);
   assert.equal(whenChip(1, "2026-12-13"), "2026-12-14");
   assert.equal(whenChip(7, "2026-12-13"), "2026-12-20");
   assert.equal(whenChip(0, "2026-12-13", "2026-12-17"), "2026-12-17");
