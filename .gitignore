@@ -13,3 +13,4 @@ data/*.tmp
 data/pathway.db*
 data/*.migrated
 data/twostep.key
+__pycache__/

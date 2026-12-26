@@ -15,6 +15,8 @@ import { SR, MIC } from "/mic.js";
 import { ukUtterance } from "/stt.js";
 import { goalsOf, MAX_NEXT } from "/timeline.js";
 import { todayFocus } from "/focus.js";
+import { cardNote } from "/sessionlib.js";
+import { helpNow } from "/sbsview.js";
 import { LEVELS } from "/sidebyside.js"; // the same choice as on the worker's step (liveview.js)
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -293,7 +295,7 @@ export function openActivity(host, ctx) {
       <p class="muted act-small">This is not medical advice. For health worries, talk to a GP or the service.</p>`; };
 
   // A topic from /flows draws and wires itself (flows/index.js has the shape).
-  const fctx = () => ({ esc, first, me, services: ctx.services ?? [], goals: goalsOf(ctx.r ?? {}), by, save: (msg) => save(msg),
+  const fctx = () => ({ esc, first, me, services: ctx.services ?? [], goals: goalsOf(ctx.r ?? {}), cardNote: (id) => cardNote(helpNow()?.cards?.find((c) => c.id === id)), by, save: (msg) => save(msg),
     addAction: ({ what, who, when, status } = {}) => { const n = A.cards.length, c = addCard(A, { text: what, owner: OWNERS(first, me).some(([k]) => k === who) ? who : "tenant", due: when || "", status: STATUS[status] ? status : "discussed", by: by() });
       if (c && A.cards.length > n) flash.push(`card-${c.id}`); return c; } });
 
