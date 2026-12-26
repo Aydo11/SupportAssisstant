@@ -272,15 +272,16 @@ export function openWorld(root, host) {
     }
     $(".wd-day").textContent = dusk ? `${DAYS[day].slice(0, 3)} evening` : DAYS[day]; el.dataset.light = dusk ? "evening" : rain() ? "rain" : "day"; el.dataset.at = at;
   }
+  const rank = (m) => (m.b.classList.contains("is-hot") ? (m.away ? 1 : 0) : 2); // what matters gets its place first
   function placeAll(k, ox, oy) { // follows the camera. A thing that matters and is off the screen waits at the edge of it
     const c = k / dpr, vw = W / dpr, vh = H / dpr, low = sign.hidden ? strip() / dpr + 12 : sign.offsetHeight + 26;
     const taken = []; // signs waiting at the edge step down out of the way of the others
-    for (const m of Object.values(marks).sort((a, b) => (a.away ?? 0) - (b.away ?? 0))) {
+    for (const m of Object.values(marks).sort((a, b) => rank(a) - rank(b))) {
       if (m.b.hidden) continue; const isHot = m.b.classList.contains("is-hot"); let x = m.cx * c + ox / dpr, y = m.cy * c + oy / dpr;
       if (isHot || m.b.classList.contains("is-near") || m.b === document.activeElement) m.tw ||= m.tag.offsetWidth;
       const away = isHot && (x < 8 || x > vw - 8 || y < 30 || y > vh - low); m.b.classList.toggle("is-edge", away); m.away = away;
       if (away) { const tx = x, ty = y; x = Math.max(30, Math.min(vw - 30, x)); y = Math.max(84, Math.min(vh - low - 24, y)); m.b.dataset.way = Math.abs(tx - x) >= Math.abs(ty - y) ? (tx < x ? "left" : "right") : ty < y ? "up" : "down"; }
-      if (isHot) { const w = (m.tw || 90) / 2 + 4, mid = Math.max(w, Math.min(vw - w, x)), top = away ? y - 24 : y - m.h / 2 - 58; let t = top; if (away) for (const [a, b, c1] of taken) if (Math.abs(a - mid) < w + b && Math.abs(c1 - t) < 52) t = c1 + 52; y += t - top; taken.push([mid, w, t]); }
+      if (m.tw) { const w = m.tw / 2 + 4, mid = Math.max(w, Math.min(vw - w, x)), top = away ? y - 24 : y - m.h / 2 - 58; let t = top; if (!isHot) m.b.classList.toggle("is-under", taken.some(([a, b, c1]) => Math.abs(a - mid) < w + b && Math.abs(c1 - t) < 46)); if (away) for (const [a, b, c1] of taken) if (Math.abs(a - mid) < w + b && Math.abs(c1 - t) < 52) t = t < c1 - 16 && c1 > 116 ? c1 - 52 : c1 + 52; y += t - top; if (isHot) { m.b.classList.remove("is-under"); taken.push([mid, w, t]); } }
       const key = `${Math.round(x * dpr)},${Math.round(y * dpr)},${m.tw}`; if (key === m.seenAt) continue; m.seenAt = key;
       m.b.style.transform = `translate(${Math.round((x - (away ? 22 : m.w / 2)) * dpr) / dpr}px,${Math.round((y - (away ? 22 : m.h / 2)) * dpr) / dpr}px)`;
       const hw = (m.tw || 0) / 2 + 6, dx = Math.max(hw - x, Math.min(0, vw - hw - x)), high = y - m.h / 2 - 54 < 0; m.tag.style.left = `calc(50% + ${Math.round(x < hw ? hw - x : dx)}px)`; m.b.classList.toggle("is-low", high);
@@ -309,7 +310,7 @@ export function openWorld(root, host) {
 
   // ---------- Making a choice ----------
   // The engine first, then the picture. Gives back the entry, and what it changed next to the way they did it before.
-  function pick(p) { const got = host.choose(p); carry = ""; who.hold = ""; redo(); return got; }
+  function pick(p) { const got = host.choose(p); queue = []; sign.hidden = true; carry = ""; who.hold = ""; redo(); return got; }
   const wordsFor = ({ e, line }, extra = []) => { const c = sc().steps[e.step].choices.find((x) => x.id === e.id); return { list: [...(line ? [line] : []), ...told(c.say, st()), ...extra], ids: [...(c.sources ?? []), c.official] }; };
   const tellChoice = (got) => { const w = wordsFor(got); tell(w.list, w.ids); };
   function settle() { // what has to happen before the next step can start
@@ -372,7 +373,7 @@ export function openWorld(root, host) {
     const p = phone(G.from, "On the phone"); p.r.classList.add("is-call"); return offer(p);
   }
   async function offer(p) {
-    const s = st(), open = options(sc(), s); await p.them(told(step().message, s));
+    const s = st(), open = options(sc(), s), old = [...p.r.querySelectorAll(".wd-chat li")]; old.slice(0, Math.max(0, old.length - 1 - p.r.querySelectorAll(".is-note").length)).forEach((li) => li.remove()); await p.them(told(step().message, s)); // only the last thing said stays up
     const c = open.find((x) => x.id === "keep") && (await p.ask(open.map((x) => ({ id: x.id, text: short(x) })))), got = pick({ choice: c }); await p.me([short(open.find((x) => x.id === c))]); await p.them(["That's fine. Goodbye."]); await pause(500);
     putDown(); tellChoice(got); settle();
   }

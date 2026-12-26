@@ -27,7 +27,7 @@
 .is-short .wd-tag small{font-weight:700;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
 .is-hit .wd-tag{animation:wd-hit .22s var(--mw-out)}
 @media(hover:hover) and (pointer:fine){.wd-thing:hover .wd-tag{opacity:1;transform:translateX(-50%)}.wd-thing:hover{z-index:20000!important}}
-.is-busy .wd-tag{opacity:0!important}
+.is-busy .wd-tag,.is-under .wd-tag{opacity:0!important}
 /* It matters, but it's off the screen: its sign waits at the edge with an arrow */
 .is-edge{width:44px!important;height:44px!important}
 .is-edge .wd-tag{bottom:auto;top:50%;translate:0 -50%}
@@ -117,7 +117,6 @@
 .wd-note{position:relative;width:9.5rem;min-height:7.5rem;padding:22px 12px 12px;color:#2A2322!important;background:#F4D08A;border:0;border-radius:3px;box-shadow:0 3px 0 #A98241;transition:transform .1s var(--mw-out),box-shadow .1s var(--mw-out)}.wd-note:nth-child(odd){background:#C9D8C2;box-shadow:0 3px 0 #869A7E}
 .wd-note:nth-child(3n+1){transform:rotate(-2deg)}.wd-note:nth-child(3n+2){transform:rotate(1.5deg)}
 .wd-note[aria-pressed=true]::before{content:"";position:absolute;left:50%;top:-7px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#A5483B;box-shadow:inset 3px 3px 0 #D98270,0 3px 0 rgb(60 30 20/.35);animation:wd-in .12s ease}
-.wd-note[aria-pressed=true]::after{content:"Pinned";position:absolute;right:10px;bottom:8px;font-weight:700;font-size:.9375rem}
 .wd-ends{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
 @media(max-width:24rem){.wd-top{gap:7px;font-size:.9375rem}.wd-day{font-size:1rem}.wd-prac{padding:1px 6px}}
 @media(max-height:44rem){.wd-strip button{width:128px}.wd-strip canvas{width:114px;height:84px}}
