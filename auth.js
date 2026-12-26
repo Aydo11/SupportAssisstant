@@ -88,7 +88,7 @@ export const sessionCookie = (token, ms = SESSION_MS, secure = false) => `sid=${
 // Someone whose sign-in is turned off (they left) is nobody, so every session of theirs stops working at once.
 export const whoOf = (account, staff) => { const row = account && staff.find((s) => s.name === account.name); return row && !row.disabled ? cleanWho({ role: row.role, name: row.name }) : null; };
 
-const OPEN = new Set(["POST /api/login", "GET /api/setup", "POST /api/setup", "POST /api/login/code", "POST /api/twostep/start", "POST /api/twostep/confirm"]); // setup: only until the first admin exists (server.js). twostep: with a sign-in ticket or a session
+const OPEN = new Set(["POST /api/login", "GET /api/setup", "POST /api/setup", "POST /api/login/code", "POST /api/twostep/start", "POST /api/twostep/confirm", "GET /api/support-links"]); // support-links: the public "Get support" page, no tenant data. setup: only until the first admin exists (server.js). twostep: with a sign-in ticket or a session
 const BEFORE_NEW_PASSWORD = new Set(["GET /api/me", "POST /api/password", "POST /api/logout"]);
 const ADMIN_ONLY = new Set(["POST /api/staff", "POST /api/account"]);
 // Checked before every API request. Returns null to let it through, or the refusal.

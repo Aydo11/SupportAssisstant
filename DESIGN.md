@@ -138,4 +138,5 @@ helped make and can take away, and a worker who can always see exactly what will
 - Don't use red or amber as decoration.
 - Don't hide what goes into the note behind animation or game elements.
 - Don't use jargon, codes or all-caps labels on shared screens.
-- Don't put phone numbers, links or services on screen unless they come from the admin Services directory.
+- Don't put phone numbers, links or services on screen unless they come from the admin Services directory, or from the
+  Get support links (Settings) on tenants' pages.

@@ -103,6 +103,10 @@
 .tb-row:hover,.tb-row:focus-visible{background:var(--hover)}
 .tb-row:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 .tb-row>svg{width:22px;height:22px;color:var(--brand-text);flex:none}
+.tb-share{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}.tb-share>div{display:flex;flex-direction:column;flex:1 1 180px}.tb-share b{font-size:16px}
+.tb-share .btn,#support-links .btn{display:inline-flex;align-items:center;gap:6px;min-height:50px;text-decoration:none} /* 50: phones draw the app at 88%, so this is still 44 on the glass */
+#support-links>*+*{margin-top:12px}
+@media (max-width:560px){.tb-share>div{flex-basis:100%}}
 .tb-row>span{display:flex;flex-direction:column;min-width:0}.tb-row b{font-weight:600;font-size:16px}.tb-row>span>span{font-size:14px;color:var(--muted)}
 
 /* Tablets and laptops: Ask in the top bar is the button (as in the mockup); the floating one stays for phones.

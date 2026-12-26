@@ -22,7 +22,8 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== location.origin || url.pathname.startsWith("/api/") || url.pathname.startsWith("/videos/") || url.pathname === "/sw-files.json" || url.pathname.endsWith(".wasm")) return; // .wasm: the voice tool keeps its own copy
   // The network first, so updates arrive; on a weak signal, the kept copy after 4 seconds (the network still refreshes it).
   e.respondWith((async () => {
-    const c = await caches.open(SHELL), key = req.mode === "navigate" ? "/" : req;
+    // A page of its own (support.html) is kept under its own name: kept as "/", it would replace the app.
+    const c = await caches.open(SHELL), key = req.mode !== "navigate" ? req : url.pathname.endsWith(".html") ? url.pathname : "/";
     const net = fetch(req).then((res) => { if (res.ok) c.put(key, res.clone()); return res; });
     const slow = new Promise((ok) => setTimeout(ok, 4000));
     try {
