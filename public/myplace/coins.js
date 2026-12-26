@@ -145,11 +145,11 @@ function leather(c, w, h) {
 }
 
 // ---------- Moving things ----------
-function useCss() {
+export function useCss() {
   if (document.querySelector('link[href="/myplace/coins.css"]')) return;
   document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/myplace/coins.css" }));
 }
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 // Everything slides to its new place instead of jumping there.
 function slide(els, change) {
   const from = still() ? [] : els.map((e) => [e, e.getBoundingClientRect()]);
@@ -164,7 +164,7 @@ function fly(box, p, from, to, land, wait = 0) {
   const T = (a, b, s = 1) => ({ transform: `translate(${a}px,${b}px) scale(${s})` }), top = Math.min(y0, y) - 34;
   el.animate([{ ...T(x0, y0), easing: "cubic-bezier(.3,0,.6,1)" }, { ...T((x0 + x) / 2, top, 0.95), easing: "cubic-bezier(.5,0,.9,.6)", offset: 0.55 }, T(x, y, 0.72)], { duration: 300, delay: wait, fill: "both" }).finished.catch(() => {}).then(() => { el.remove(); land(); });
 }
-const clink = (el, cls = "cn-hit") => { el.classList.remove(cls); if (still()) return; void el.offsetWidth; el.classList.add(cls); };
+export const clink = (el, cls = "cn-hit") => { el.classList.remove(cls); if (still()) return; void el.offsetWidth; el.classList.add(cls); };
 // The number runs up or down to its new amount.
 function count(el, to) {
   const from = Number(el.dataset.at ?? to), t0 = performance.now(); el.dataset.at = to;
@@ -173,7 +173,7 @@ function count(el, to) {
   requestAnimationFrame(step);
 }
 // Picks a piece up and carries it. A press that does not move stays an ordinary tap.
-function carry(box, sig, { start, over, drop }) {
+export function carry(box, sig, { start, over, drop, pick = "button.cn-p" }) {
   let el = null, x0 = 0, y0 = 0, on = null, block = false;
   const go = (e, end) => {
     if (!el) return;
@@ -184,7 +184,7 @@ function carry(box, sig, { start, over, drop }) {
     if (end) { const list = on; el = on = null; block = true; setTimeout(() => (block = false), 0); drop(e.type === "pointerup" ? e : null, list); }
   };
   const add = (t, f, o = {}) => box.addEventListener(t, f, { signal: sig, ...o });
-  add("pointerdown", (e) => { const b = e.target.closest(".cn-p"); if (!b || e.button || b.tagName !== "BUTTON") return; el = b; x0 = e.clientX; y0 = e.clientY; on = null; });
+  add("pointerdown", (e) => { const b = e.target.closest(pick); if (!b || e.button) return; el = b; x0 = e.clientX; y0 = e.clientY; on = null; });
   add("pointermove", (e) => go(e)); add("pointerup", (e) => go(e, true)); add("pointercancel", (e) => go(e, true));
   add("click", (e) => { if (block) { e.stopPropagation(); e.preventDefault(); } }, { capture: true });
   add("dragstart", (e) => e.preventDefault());
@@ -287,7 +287,7 @@ export function openJars(root, { pence, jars, value, light = "", onChange = () =
 }
 
 // ---------- One amount, from an open wallet ----------
-// get() is whole pence, or null when something typed can't be read (it says so beside the box). hint: words by the typed box.
+// get() is whole pence, or null when something typed can't be read (it says so beside the box). say() puts words under the wallet.
 export function openAmount(root, { value = 0, label = "Amount", max = MOST, onChange = () => {} } = {}) {
   useCss();
   const ctl = new AbortController(), box = document.createElement("div"), uid = `cn${Math.random().toString(36).slice(2, 8)}`;
@@ -341,5 +341,5 @@ export function openAmount(root, { value = 0, label = "Amount", max = MOST, onCh
   carry(box, ctl.signal, { start: (el) => { el.dataset.dx = el.dataset.dy = 0; return [el]; }, over: (e) => $(".cn-put").classList.toggle("cn-over", !!inPut(e)),
     drop: (e, [el]) => { const p = Number(el.dataset.p), at = e && { left: e.clientX - el.offsetWidth / 2, top: e.clientY - el.offsetHeight / 2, width: el.offsetWidth, height: el.offsetHeight }; if (!e) return; if (wallet.contains(el)) { if (inPut(e)) add(p, at); } else if (!inPut(e)) back(p); } });
   $(".cn-total").dataset.at = total(); paint();
-  return { get: () => { if (!typing) return total(); const r = read(); if (r.text) { wrong(r); return null; } return r.pence; }, set, close() { ctl.abort(); ro.disconnect(); box.remove(); } };
+  return { get: () => { if (!typing) return total(); const r = read(); if (r.text) { wrong(r); return null; } return r.pence; }, set, say: (t) => say(`<p>${esc(t)}</p>`), close() { ctl.abort(); ro.disconnect(); box.remove(); } };
 }
