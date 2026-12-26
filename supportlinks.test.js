@@ -102,9 +102,9 @@ test("server: anyone reads the page and the list, and the list holds nothing els
 
 test("server: signed out, workers, the RSL and agents can't change the list; managers and admins can, and it is logged", async () => {
   const add = { op: "save", checkedNow: true, link: good };
-  assert.deepEqual(Object.keys(jar).sort(), ["admin", "agent", "auditor", "manager", "rsl", "worker"]);
+  assert.deepEqual(Object.keys(jar).sort(), ["admin", "agent", "auditor", "manager", "rsl", "tenant", "worker"]);
   assert.equal((await call(null, "/api/support-links", add)).status, 401);
-  for (const role of ["worker", "rsl", "agent"]) { assert.equal((await call(role, "/api/support-links", add)).status, 403, role); assert.equal((await call(role, "/api/support-links")).status, 200, role); }
+  for (const role of ["worker", "rsl", "agent", "tenant"]) { assert.equal((await call(role, "/api/support-links", add)).status, 403, role); assert.equal((await call(role, "/api/support-links")).status, 200, role); }
   const nasty = `<img src=x onerror=alert(1)>`;
   const saved = await call("manager", "/api/support-links", { ...add, link: { ...good, title: nasty } });
   assert.equal(saved.status, 200, JSON.stringify(saved.json));
