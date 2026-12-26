@@ -4,6 +4,7 @@
 import { week, withFigures, draftFor } from "/myplace/week.js";
 import { replay, options, lines, fill, facts, fits, compare, pounds } from "/myplace/engine.js";
 import { mountFlat, small, SPOTS, LAMPS, PRINTS } from "/myplace/flat.js";
+import { openWorld } from "/myplace/world.js";
 
 const API = { home: "/api/my/home", prefs: "/api/my/prefs", plan: "/api/my/plan", out: "/api/logout", links: "/api/support-links" };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -108,6 +109,7 @@ let view = { name: "start" }, part = null;
 const title = (text) => `<h1 class="mp-h" id="mp-h" tabindex="-1">${esc(text)}</h1>`;
 const back = (label = "Back to the flat", act = "home") => `<button type="button" class="mp-back" data-do="${act}">${icon("back")}${label}</button>`;
 const chip = (day = "") => `<p class="mp-where"><span class="mp-label mp-is-practice">${icon("pencil")}Practice</span> ${esc(day || (copied ? "A copy of your figures. Your real plan won't change." : "Everything here is made up."))}</p>`;
+const toGame = () => btn("game", "Play this in the flat", { kind: "quiet" });
 const about = () => esc(lines(sc.about, replay(sc, Object.keys(sc.surprises)[0], [])).join(" "));
 
 const STARTS = [["money", "Make my money last until I'm next paid", "wallet", "Open My real plan"], ["cook", "Shop and cook something I'll enjoy", "kitchen", "Open the kitchen cupboard"], ["appt", "Get to an appointment", "calendar", "Practise a week with an appointment in it"], ["confident", "Feel more confident doing something myself", "calendar", "Practise a week first"]];
@@ -121,9 +123,9 @@ const V = {
     ${btn("skip", "Skip and explore", { kind: "quiet" })}`,
 
   flat: () => `${title(home?.first ? `${home.first}'s place` : "Welcome to the flat")}
-      ${playing() ? `<section class="mp-card mp-pencil">${chip()}<h2>${esc(sc.title)}</h2><p>It's ${esc(step().day)}. Next: ${esc(fill(step().title, state))}.</p>${btn("carry", "Carry on with the week", { kind: "main" })}</section>`
+      ${playing() ? `<section class="mp-card mp-pencil">${chip()}<h2>${esc(sc.title)}</h2><p>It's ${esc(step().day)}. Next: ${esc(fill(step().title, state))}.</p>${btn("game", "Carry on playing", { kind: "main" })}${btn("carry", "Carry on in words")}</section>`
         : goal() ? `<section class="mp-card"><h2>My goal</h2><p class="mp-goal">${esc(goal())}</p>${firstStep()}</section>`
-          : `<section class="mp-card mp-pencil">${chip()}<h2>${esc(sc.title)}</h2><p>${about()}</p>${btn("intro", "Practise this week", { kind: "main" })}</section>`}
+          : `<section class="mp-card mp-pencil">${chip()}<h2>${esc(sc.title)}</h2><p>${about()}</p>${btn("game", "Play this week", { kind: "main" })}${btn("intro", "Do it in words")}</section>`}
       <section class="mp-kept" aria-labelledby="mp-things"><div class="mp-side"><h2 id="mp-things">Things to do</h2><button type="button" class="mp-switch" role="switch" aria-checked="${!me.list}" data-do="list"><span>Show the picture</span><i aria-hidden="true"></i></button></div>
       <ul class="mp-list">${PLACES.map(([k, name, does]) => `<li><button type="button" class="mp-row" data-do="place" data-v="${k}"><i data-small="${k}"></i><span><b>${name}</b><small>${playing() && step().place === k ? "Next in your practice week" : does}</small></span>${icon("go")}</button></li>`).join("")}</ul></section>
       <section class="mp-kept" aria-labelledby="mp-path"><h2 id="mp-path">One week, step by step</h2><p>Start anywhere. Skip any of it.</p>
@@ -134,7 +136,7 @@ const V = {
       <p class="mp-foot">What you do in practice stays on this phone. It isn't sent to your worker or anyone else.</p>${btn("clear", "Clear my progress", { kind: "quiet" })}`,
 
   board: () => { const likes = matters();
-    return `${back()}${title("Noticeboard")}<section class="mp-card"><h2>My goal</h2><p class="mp-goal">${esc(goal() || "Nothing chosen yet, and that's fine.")}</p>${goal() ? `<h3>One next step</h3>${firstStep()}` : ""}</section>
+    return `${back("Back to the flat", view.game ? "game" : "home")}${title("Noticeboard")}<section class="mp-card"><h2>My goal</h2><p class="mp-goal">${esc(goal() || "Nothing chosen yet, and that's fine.")}</p>${goal() ? `<h3>One next step</h3>${firstStep()}` : ""}</section>
       <form class="mp-own" data-form="goal"><label class="mp-field">${goal() ? "Change my goal" : "Write a goal, in my own words"}<input id="mp-goal" maxlength="120" autocomplete="off" value="${esc(goal())}" enterkeyhint="done"></label><button class="mp-btn">Keep it</button></form>
       ${picks("matter", "What do you want to make room for this week? Pick any, or none.", MATTERS.map((w) => [w, w]), likes)}
       ${btn("cards", "My support cards")}`; },
@@ -143,12 +145,12 @@ const V = {
   door: () => `${back()}${title("The street")}${playing() ? list(lines(sc.places.door, state)) : "<p>The bus stop is across the road, next to the shop.</p>"}${btn(playing() ? "carry" : "intro", "Practise planning a journey", { kind: "go" })}<p class="mp-small">You compare the bus, a taxi and walking in the practice week.</p>`,
   peek: () => `${back()}${title(PLACES.find(([k]) => k === view.place)[1])}${chip()}${list(lines(sc.places[view.place], state))}${btn("carry", "Carry on with the week", { kind: "main" })}${view.place === "wallet" ? btn("plan", "Open My real plan instead") : ""}`,
 
-  intro: () => `${back()}${chip()}${title(sc.title)}<p class="mp-lead">${about()}</p>${list(["There's no right answer and no timer.", "You can go back to any choice and try it another way.", "Nobody sees what you choose."])}${btn("begin", run && !copied ? "Start the week again" : "Start the week", { kind: "main" })}`,
+  intro: () => `${back()}${chip()}${title(sc.title)}<p class="mp-lead">${about()}</p>${list(["There's no right answer and no timer.", "You can go back to any choice and try it another way.", "Nobody sees what you choose."])}${btn("game", "Play it in the flat", { kind: "main" })}${btn("begin", run && !copied ? "Start the week again, in words" : "Start the week, in words")}`,
 
   calendar: () => `${back()}${chip()}${title("The week so far")}<ol class="mp-days">${sc.days.map((d) => { const at = ORDER.indexOf(d.day), now = ORDER.indexOf(step().day); return `<li class="${at === now ? "is-now" : ""}"><b>${d.day}</b><span>${lines(d.lines, state).map(esc).join(" ")}</span><em>${at < now ? "Done" : at === now ? "Today" : ""}</em></li>`; }).join("")}</ol>${purse()}<div class="mp-side">${btn("carry", "Carry on with the week", { kind: "main" })}${state.log.length ? btn("rewind", "Rewind to a decision", { i: "rewind" }) : ""}</div>`,
 
   step: () => { const st = step(), tw = st.twist && fits(st.twist.if, facts(state)) && twist !== "open" ? st.twist : null, kept = me.saved?.kind === "backup";
-    return `${back()}${chip(st.day)}${title(fill(st.title, state))}${lines(st.message, state).map((t) => `<p class="mp-text">${esc(t)}</p>`).join("")}
+    return `${back()}${chip(st.day)}${toGame()}${title(fill(st.title, state))}${lines(st.message, state).map((t) => `<p class="mp-text">${esc(t)}</p>`).join("")}
       ${tw ? `<section class="mp-notice" aria-labelledby="mp-tw">${icon("note")}<div><h2 id="mp-tw">${esc(tw.title)}</h2>${lines(tw.affects, state).map((t) => `<p>${esc(t)}</p>`).join("")}</div></section>
         ${clue ? `<div class="mp-clue" id="mp-clue" tabindex="-1"><b>A clue</b>${lines(tw.clue, state).map((t) => `<p>${esc(t)}</p>`).join("")}</div>` : ""}
         <div class="mp-four">${btn("twist", "Try a different choice", { kind: "main", i: "change" })}${btn("clue", "Ask for a clue", { i: "clue" })}${btn("back-to", "Rewind to the decision", { v: tw.rewindTo, i: "rewind" })}${btn("backup", "Keep this as my backup plan", { i: kept ? "tick" : "keep" })}</div>
@@ -157,7 +159,7 @@ const V = {
         ${sources(st.sources)}${state.log.length ? btn("rewind", "Rewind to a decision", { kind: "quiet", i: "rewind" }) : ""}`}`; },
 
   told: () => { const e = state.log.at(-1), prev = view.was, line = prev && prev.label !== e.label && compare(prev, e);
-    return `${chip(e.day)}${title("What changed")}<p class="mp-chose">You chose: ${esc(e.label)}</p>${changes(e)}${e.say.map((t) => `<p>${esc(t)}</p>`).join("")}
+    return `${chip(e.day)}${toGame()}${title("What changed")}<p class="mp-chose">You chose: ${esc(e.label)}</p>${changes(e)}${e.say.map((t) => `<p>${esc(t)}</p>`).join("")}
       ${line ? `<section class="mp-card"><p>${esc(line)}</p>${e.route ? `<table class="mp-vs"><thead><tr><td></td><th scope="col">Before</th><th scope="col">Now</th></tr></thead><tbody>${[["Way", prev.label, e.label], ["Cost", exact(prev.after.route), exact(e.after.route)], ["Journey", `${prev.after.trip} min`, `${e.after.trip} min`]].map(([n, a, b]) => `<tr><th scope="row">${n}</th><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</tbody></table>` : `<p class="mp-small">Compared with: ${esc(prev.label)}</p>`}</section>` : ""}
       ${sources(e.sources)}${sources(e.official && [e.official], true)}
       <div class="mp-side">${btn("carry", state.step === "end" ? "See how the week went" : "Carry on", { kind: "main" })}${btn("undo", "Rewind and try another way", { i: "rewind" })}</div>${purse(e)}`; },
@@ -167,7 +169,7 @@ const V = {
     ${btn("again", "Start a new week, with a different change of plan")}`,
 
   end: () => { const all = takeaways(), pick = all[view.take ?? 0];
-    return `${chip()}${title(sc.end.title)}<h2>What was covered</h2><ul class="mp-ticks">${sc.end.covered.filter((x) => fits(x.if, facts(state))).map((x) => `<li>${icon(x.open ? "note" : "tick")}<span>${esc(fill(x.text ?? x, state))}</span></li>`).join("")}</ul>
+    return `${chip()}${toGame()}${title(sc.end.title)}<h2>What was covered</h2><ul class="mp-ticks">${sc.end.covered.filter((x) => fits(x.if, facts(state))).map((x) => `<li>${icon(x.open ? "note" : "tick")}<span>${esc(fill(x.text ?? x, state))}</span></li>`).join("")}</ul>
       <h2>To take away</h2>${list(lines(sc.end.learned, state).slice(0, 2))}
       <section class="mp-kept" aria-labelledby="mp-take-h"><h2 id="mp-take-h">One thing for real life</h2>
       ${picks("take", "Which one is useful to you?", all.map((t, i) => [`${i}`, t.title]), `${all.indexOf(pick)}`)}${paper(pick)}
@@ -230,6 +232,21 @@ function draw(name = view.name, more = {}, focus = "") {
 const carry = () => (!run ? draw("intro") : draw(state.step === "end" ? "end" : "step"));
 function told(prev) { const e = state.log.at(-1); draw("told", { was: prev }); say(`${e.label.replace(/\.$/, "")}. ${pots().map(([k, n]) => `${n} ${pounds(state.purse[k])}`).join(", ")}.`); }
 
+// ---------- The game: the same week, played in the flat and the street (world.js) ----------
+// Both ways of playing use the run, the state and the choices above, so anyone can switch in the middle and nothing is lost.
+const place = $("#mp-world");
+let world = null;
+const host = {
+  get sc() { return sc; }, get state() { return state; }, get run() { return run; }, get me() { return me; }, keep, say,
+  choose(pick) { const prev = was(state.step); choose(pick); const e = { ...state.log.at(-1), id: pick.choice }; return { e, line: prev && prev.label !== e.label ? compare(prev, e) : "" }; },
+  back(i) { rewindTo(i); host.wasBack = true; }, again: () => startWeek(true),
+  keepTake: (t) => { me.saved = t; return keep(); }, share: (take) => { shut(); openCards(draftFor(takeaways()[take], goal()), game); },
+  sources: (el, ids) => { el.innerHTML = sources(ids, true); el.querySelectorAll(".mp-from").forEach(fillSources); },
+  words: () => { shut(); me.words = true; keep(); twist = "open"; carry(); say("The same week, in words."); }, leave: () => { shut(); H.home(); }, plan: () => { shut(); openPlan(game); }, board: () => { shut(); draw("board", { game: true }); },
+};
+const shut = () => { world?.close(); world = null; document.body.classList.remove("in-world"); };
+function game() { if (!run) startWeek(); if (me.words) { delete me.words; keep(); } me.seen = true; keep(); shut(); document.body.classList.add("in-world"); part = null; view = { name: "world" }; panel.replaceChildren(); world = openWorld(place, host); }
+
 // ---------- The other parts ----------
 const LOAD = { openPlan: () => import("/myplace/plan.js"), openCards: () => import("/myplace/cards.js"), openSignIn: () => import("/myplace/signin.js"), openKitchen: () => import("/myplace/kitchen.js") };
 // Opens a part in the panel, on its own (no scene). A part that is missing or can't load says so and offers the way back.
@@ -252,6 +269,7 @@ const own = (want = "") => ({ want, tryIt: "", help: "", when: "", from: "own" }
 
 // ---------- What each button does ----------
 const H = {
+  game: () => game(),
   home: () => { if (copied) { sc = week; copied = false; tried = {}; load(); } draw("flat"); }, // the copy of their figures is gone
   start: async (k) => { await saveGoal(STARTS.find(([id]) => id === k)[1]); me.seen = true; keep(); draw("flat"); },
   skip: () => { me.seen = true; keep(); draw("flat"); },
@@ -312,6 +330,6 @@ main.addEventListener("submit", async (e) => {
 });
 wide.addEventListener("change", () => { if (view.name !== "part") draw(view.name, {}, "#mp-h"); });
 
-draw(me.seen ? "flat" : "start");
+if (me.words) draw(me.seen ? "flat" : "start"); else game();
 // Signed in? Then their name, goal and plan. A visitor (401), or no such route: everything in practice still works.
 fetch(API.home).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((h) => { home = h; if (h && ["flat", "start"].includes(view.name)) draw(h.goal ? "flat" : view.name); else signState(); });

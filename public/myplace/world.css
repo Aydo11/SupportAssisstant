@@ -1,0 +1,119 @@
+/* The game (world.js): the picture is the screen. A slim top line, buttons laid over the things, one line of words at a time.
+   Dashed edge = practice, as everywhere else. The labels are small paper signs, with the same dark edge as the pixel art. */
+.in-world{overflow:hidden}
+.in-world>:not(#mp-world,#mp-say){display:none!important}
+.wd{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);background:#E9DFC9;color:var(--mw-ink);font:400 1.125rem/1.35 "Atkinson Hyperlegible Next",system-ui,sans-serif;-webkit-tap-highlight-color:transparent;--wd-paper:#FFFAF0;--wd-line:#342422;--wd-text:#2A2322}
+.wd[data-light=evening]{background:#2B3047}.wd[data-light=rain]{background:#CBD1CF}
+:where(.wd) button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.wd :focus-visible{outline:3px solid var(--mw-act);outline-offset:2px;box-shadow:0 0 0 2px var(--mw-card)}
+.wd-top{position:relative;z-index:6;display:flex;align-items:center;gap:10px;min-height:48px;padding:env(safe-area-inset-top) max(12px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left));background:var(--mw-bg);font-size:1rem}
+.wd-day{font:700 1.0625rem Manrope,system-ui,sans-serif;letter-spacing:-.01em;white-space:nowrap}
+.wd-prac{padding:1px 8px;border:2px dashed var(--mw-edge);border-radius:8px;font-size:.9375rem}
+.wd-help{margin-left:auto;display:grid;place-items:center;min-height:44px;padding:0 6px;color:var(--mw-act);font-weight:650;text-underline-offset:4px;white-space:nowrap}
+.wd-menu-b{min-height:44px;min-width:44px;padding:0 6px;background:none;border:0;border-radius:10px;font-weight:650!important}
+.wd-play{position:relative;z-index:0;overflow:hidden;overflow:clip;outline:0!important;box-shadow:none!important;touch-action:none}
+.wd-pic{display:block;position:absolute;left:0;top:0;image-rendering:pixelated}
+
+/* ---------- The things ---------- */
+.wd-thing{position:absolute;left:0;top:0;padding:0;background:none;border:0;border-radius:12px}
+.wd-thing:focus-visible{outline-offset:0}
+.wd-tag{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%) scale(.94);transform-origin:50% 100%;display:grid;justify-items:center;padding:4px 10px 5px;white-space:nowrap;pointer-events:none;opacity:0;color:var(--wd-text);background:var(--wd-paper);border:2px solid var(--wd-line);border-radius:7px;box-shadow:0 2px 0 var(--wd-line);transition:opacity .14s ease,transform .14s var(--mw-out)}
+.wd-tag b{font-weight:700;font-size:1rem;line-height:1.3}.wd-tag small{font-size:.9375rem;line-height:1.25;font-variant-numeric:tabular-nums}.wd-tag small:empty{display:none}
+.is-low .wd-tag{bottom:auto;top:calc(50% + 14px);transform-origin:50% 0}
+.is-hot .wd-tag,.is-near .wd-tag,.wd-thing:focus-visible .wd-tag{opacity:1;transform:translateX(-50%)}
+.is-hot .wd-tag{animation:wd-bob 1.25s ease-in-out 4}
+.is-hot .wd-tag::after,.is-near .wd-tag::after{content:"";position:absolute;top:100%;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--wd-line);border-bottom:0}
+.is-low .wd-tag::after,.is-edge .wd-tag::after{display:none!important}
+.is-short .wd-tag small{font-weight:700;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+.is-hit .wd-tag{animation:wd-hit .22s var(--mw-out)}
+@media(hover:hover) and (pointer:fine){.wd-thing:hover .wd-tag{opacity:1;transform:translateX(-50%)}.wd-thing:hover{z-index:20000!important}}
+.is-busy .wd-tag{opacity:0!important}
+/* It matters, but it's off the screen: its sign waits at the edge with an arrow */
+.is-edge{width:44px!important;height:44px!important}
+.is-edge .wd-tag{bottom:auto;top:50%;translate:0 -50%}
+.is-edge .wd-tag{grid-template-columns:auto auto;column-gap:8px;align-items:center}
+.is-edge .wd-tag::before{content:"";grid-row:1/3;width:9px;height:9px;border:solid var(--wd-text);border-width:3px 0 0 3px;transform:rotate(-45deg)}
+.is-edge[data-way=right] .wd-tag::before{grid-column:2;transform:rotate(135deg)}.is-edge[data-way=up] .wd-tag::before{transform:rotate(45deg)}.is-edge[data-way=down] .wd-tag::before{transform:rotate(225deg)}
+@keyframes wd-bob{50%{transform:translateX(-50%) translateY(-5px)}}
+@keyframes wd-hit{0%{transform:translateX(-50%) scale(.94)}60%{transform:translateX(-50%) scale(1.05)}}
+
+/* ---------- Words ---------- */
+.wd-sign{position:absolute;z-index:30000;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:6px;width:max-content;max-width:min(26rem,calc(100% - 24px));padding:9px 10px 10px 16px;color:var(--wd-text);background:var(--wd-paper);border:2px solid var(--wd-line);border-radius:9px;box-shadow:0 3px 0 var(--wd-line)}
+.wd-sign p{margin:0;min-height:1.6em;display:grid;align-items:center;padding-right:6px;text-wrap:pretty}
+.wd-sign.is-new{animation:wd-pop .18s var(--mw-out)}
+@keyframes wd-pop{from{opacity:0;transform:translateX(-50%) translateY(6px) scale(.96)}}
+.wd-next,.wd-i{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:-4px 0;background:none;border:0;border-radius:10px}
+.wd-next::after{content:"";width:15px;height:15px;margin-left:-6px;border:solid var(--wd-text);border-width:3px 3px 0 0;transform:rotate(45deg)}
+.wd-next{background:#F4D08A}
+.wd-i::before{content:"";position:absolute;width:26px;height:26px;border:2px solid var(--wd-line);border-radius:50%}.wd-i{position:relative;font-weight:700!important}
+.wd-me{position:absolute;z-index:29000;left:0;top:0;margin:0;width:max-content;max-width:min(17rem,80%);padding:8px 14px 9px;color:var(--wd-text);background:var(--wd-paper);border:2px solid var(--wd-line);border-radius:16px 16px 16px 4px;translate:-50% -100%;animation:wd-in .16s var(--mw-out)}
+@keyframes wd-in{from{opacity:0}}
+.wd-mins{position:absolute;z-index:28000;left:50%;top:12px;margin:0;translate:-50% 0;padding:4px 14px 5px;color:#F4D08A;background:#22282C;border:2px solid var(--wd-line);border-radius:7px;font-weight:700;font-variant-numeric:tabular-nums}
+.wd-float{position:absolute;z-index:29000;translate:-50% -100%;padding:1px 8px;color:var(--wd-text);background:var(--wd-paper);border:2px solid var(--wd-line);border-radius:7px;font-weight:700;pointer-events:none;animation:wd-up 1.4s var(--mw-out) both}
+@keyframes wd-up{0%{opacity:0;transform:translateY(8px) scale(.94)}15%{opacity:1}75%{opacity:1}100%{opacity:0;transform:translateY(-26px)}}
+
+/* ---------- Between places, and the next day ---------- */
+.wd-play::after{content:"";position:absolute;inset:0;z-index:40000;background:#1D2230;opacity:0;pointer-events:none;transition:opacity .18s ease}
+.is-wiping .wd-play::after{opacity:1}
+.wd-card{position:absolute;inset:48px 0 0;z-index:5;display:grid;place-items:center;background:#1D2230;color:#FFF3D6;animation:wd-in .22s ease;transition:opacity .28s ease}
+.wd-card b{font:750 2.25rem Manrope,system-ui,sans-serif;letter-spacing:-.02em;animation:wd-day .5s var(--mw-out) both}
+.wd-card.is-going{opacity:0}
+@keyframes wd-day{from{opacity:0;transform:translateY(14px)}}
+
+/* ---------- The menu ---------- */
+.wd-menu{position:absolute;z-index:8;right:8px;top:calc(48px + env(safe-area-inset-top));display:grid;min-width:15rem;padding:6px;background:var(--mw-card);border:2px solid var(--mw-ink);border-radius:14px;box-shadow:0 16px 40px rgb(12 20 26/.22);transform-origin:100% 0;animation:wd-drop .15s var(--mw-out)}
+.wd-menu button{min-height:48px;padding:0 14px;text-align:left;background:none;border:0;border-radius:9px}
+.wd-menu button+button{border-top:1px solid var(--mw-line);border-radius:0 0 9px 9px}
+.wd-menu button:active{background:var(--mw-tint)}
+@media(hover:hover) and (pointer:fine){.wd-menu button:hover,.wd-menu-b:hover{background:var(--mw-tint)}}
+@keyframes wd-drop{from{opacity:0;transform:scale(.96)}}
+
+/* ---------- Rooms: what fills the screen ---------- */
+.wd-over{display:contents}
+.wd-room{position:absolute;inset:calc(48px + env(safe-area-inset-top)) 0 0;z-index:4;outline:0!important;box-shadow:none!important}
+.wd-kitchen,.wd-jars{overflow:auto;background:var(--mw-bg);animation:wd-in .2s ease}
+.wd-btn{min-height:48px;padding:8px 18px;color:var(--wd-text)!important;background:var(--wd-paper);border:2px solid var(--wd-line);border-radius:9px;box-shadow:0 3px 0 var(--wd-line);font-weight:650!important;transition:transform .1s var(--mw-out),box-shadow .1s var(--mw-out)}
+.wd-btn:active,.wd-note:active{transform:translateY(2px);box-shadow:0 1px 0 var(--wd-line)}
+.wd-about{display:grid;place-items:center;padding:16px;background:rgb(20 24 34/.55);overflow:auto}
+.wd-page{display:grid;gap:14px;max-width:30rem;padding:20px;color:var(--mw-ink);background:var(--mw-card);border:2px solid var(--wd-line);border-radius:12px}.wd-page p{margin:0}.wd-page .mp{background:none}
+
+/* The phone, held up to the face */
+.wd-phone{display:grid;place-items:end center;background:rgb(20 24 34/.5);animation:wd-in .2s ease}
+.wd-hand{box-sizing:border-box;width:min(25rem,100%);height:min(100%,46rem);padding:10px 10px 0;background:#2A2F36;border-radius:34px 34px 0 0;box-shadow:0 0 0 2px var(--wd-line),inset 0 2px 0 #565D61;animation:wd-lift .36s cubic-bezier(.32,.72,0,1)}
+@keyframes wd-lift{from{transform:translateY(70%) rotate(5deg)}}
+.wd-screen{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;overflow:hidden;color:#18242D;background:#DDE8E6;border-radius:26px 26px 0 0}
+.wd-screen header{display:grid;grid-template-columns:1fr auto auto;align-items:center;min-height:64px;padding:8px 10px 8px 20px;background:#FFFAF0;border-bottom:2px solid #C4CFCB}
+.wd-screen header b{font:700 1.125rem Manrope,system-ui,sans-serif}.wd-screen header small{grid-row:2;font-size:1rem;color:#515B60}
+.wd-screen header button{grid-row:1/3;min-width:44px;min-height:44px;padding:0 12px;background:none;border:0;border-radius:10px;font-weight:650}.wd-clue{grid-column:2;color:#205B61!important;text-decoration:underline;text-underline-offset:4px}.wd-x{grid-column:3}
+.is-call .wd-screen{background:#205B61}.is-call header{background:#184A4F;border-color:#123A3E;color:#FFFAF0}.is-call .wd-screen header small{color:#CFE4E6}
+.wd-chat{display:flex;flex-direction:column;gap:8px;margin:0;padding:18px 14px;overflow:auto;list-style:none}.wd-chat li:first-child{margin-top:auto}
+.wd-chat li{max-width:82%;padding:9px 14px 10px;border-radius:18px;animation:wd-say .2s var(--mw-out)}
+@keyframes wd-say{from{opacity:0;transform:translateY(8px) scale(.95)}}
+.is-them{align-self:flex-start;background:#FFFAF0;border-bottom-left-radius:4px!important;transform-origin:0 100%}.is-me{align-self:flex-end;color:#10201F;background:#F4D08A;border-bottom-right-radius:4px!important;transform-origin:100% 100%}
+.wd-chat .is-note{align-self:center;max-width:92%;padding:2px 8px;text-align:center;font-size:1rem;color:#39464C}.is-call .is-note{color:#E3ECE9}
+.is-typing{display:flex;gap:5px;padding:16px 16px!important}.is-typing i{width:8px;height:8px;border-radius:50%;background:#7B868B;animation:wd-dot .9s ease-in-out infinite}.is-typing i:nth-child(2){animation-delay:.15s}.is-typing i:nth-child(3){animation-delay:.3s}
+@keyframes wd-dot{30%{transform:translateY(-5px)}}
+.wd-says{display:grid;justify-items:end;gap:10px;padding:6px 14px calc(18px + env(safe-area-inset-bottom))}
+.wd-says button{min-height:52px;padding:10px 18px;text-align:left;border:0;border-radius:22px;transition:transform .12s var(--mw-out);animation:wd-say .22s var(--mw-out) both}.wd-says button:nth-child(2){animation-delay:50ms}.wd-says button:nth-child(3){animation-delay:100ms}
+.wd-says button:active{transform:scale(.97)}
+.wd-say{color:#10201F!important;background:#F4D08A;border-bottom-right-radius:5px!important;box-shadow:0 2px 0 #B58B3E}
+.wd-ring,.wd-down{justify-self:stretch;text-align:center!important;font-weight:650!important;border-radius:26px!important}.wd-ring{color:#fff!important;background:#2F7A4F;box-shadow:0 3px 0 #1D5434}.wd-down{color:#18242D!important;background:#FFFAF0;box-shadow:0 2px 0 #A9B5B1}
+
+/* The film strip */
+.wd-film{top:auto;display:grid;gap:10px;justify-items:center;padding:12px 0 calc(14px + env(safe-area-inset-bottom));background:#1D2230;color:#FFF3D6;animation:wd-rise .34s cubic-bezier(.32,.72,0,1)}
+@keyframes wd-rise{from{transform:translateY(100%)}}
+.wd-film>p{margin:0;padding:0 16px;text-align:center;text-wrap:balance}.wd-learned{color:#CFD6E4}
+.wd-strip{box-sizing:border-box;display:flex;gap:0;max-width:100%;margin:0;padding:12px 10px;overflow-x:auto;list-style:none;background:#0F131D;background-image:radial-gradient(#3A4359 0 3px,transparent 3.5px),radial-gradient(#3A4359 0 3px,transparent 3.5px);background-size:16px 10px;background-repeat:repeat-x;background-position:0 1px,0 calc(100% - 1px)}
+.wd-strip button{display:grid;gap:4px;align-content:start;width:164px;height:100%;padding:6px;text-align:left;background:none;border:0;border-radius:6px;color:#FFF3D6;font-size:1rem;line-height:1.25}
+.wd-strip canvas{width:152px;height:112px;image-rendering:pixelated;border-radius:3px;transition:transform .12s var(--mw-out)}
+.wd-strip button:active canvas{transform:scale(.96)}
+.wd-strip :focus-visible{outline-color:#F4D08A;box-shadow:none;outline-offset:-2px}
+@media(hover:hover) and (pointer:fine){.wd-strip button:hover canvas{transform:translateY(-3px)}}
+.wd-keep{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px;max-width:60rem;padding:0 12px}.wd-keep p{width:100%;margin:0;text-align:center}
+.wd-note{min-height:48px;padding:6px 14px 8px;color:#2A2322!important;background:#F4D08A;border:0;border-radius:3px;box-shadow:0 3px 0 #A98241;transition:transform .1s var(--mw-out),box-shadow .1s var(--mw-out)}.wd-note:nth-child(odd){background:#C9D8C2;box-shadow:0 3px 0 #869A7E}
+.wd-note[aria-pressed=true]{outline:3px solid #FFF3D6;outline-offset:2px}.wd-note[aria-pressed=true]::before{content:"✓ "}
+.wd-ends{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:0 12px}
+@media(max-height:44rem){.wd-learned{display:none}.wd-strip button{width:128px}.wd-strip canvas{width:114px;height:84px}}
+/* Things change at once: no bobbing, no sliding */
+@media(prefers-reduced-motion:reduce){.wd *,.wd *::before,.wd *::after{animation:none!important;transition:none!important}.wd-float{animation:none;opacity:1}}
+@media(forced-colors:active){.wd-tag,.wd-sign,.wd-btn,.wd-says button,.wd-note{border:2px solid}}
