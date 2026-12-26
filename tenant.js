@@ -47,6 +47,7 @@ export function checkPlan(p) {
 
 // What they like and their goal: small plain values only, whichever activity asked. Never shown to staff.
 export function checkPrefs(x, deep = 0) {
+  if (!deep && (JSON.stringify(x) ?? "").length > LIMITS.prefs) bad(ODD); // lists too
   if (x === null || typeof x === "boolean" || (typeof x === "number" && Number.isFinite(x))) return x;
   if (typeof x === "string") return words(x, "One answer");
   if (deep > 3) bad(ODD);

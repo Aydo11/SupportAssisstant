@@ -25,6 +25,17 @@ export const queuedPhotos = () => run("photos", "readonly", (s) => s.getAll()).c
 export const dropPhoto = (key) => run("photos", "readwrite", (s) => s.delete(key));
 export const wipe = () => new Promise((ok) => { const q = indexedDB.deleteDatabase(DB); q.onsuccess = q.onerror = q.onblocked = () => ok(); });
 
+// Someone else is signing in on this phone: the residents' copy, waiting photos and typed drafts all go.
+export async function clearStaff() {
+  await wipe();
+  for (const k of Object.keys(localStorage)) if (/^sess-/.test(k)) localStorage.removeItem(k);
+}
+// Has a worker typed something, or taken a photo, on this phone that Pathway has not had yet?
+export async function staffUnsent() {
+  for (const k of Object.keys(localStorage)) if (/^sess-/.test(k)) { try { const d = JSON.parse(localStorage.getItem(k)); if (d._dirty || d._offStart) return true; } catch { /* not a draft */ } }
+  return (await queuedPhotos()).length > 0;
+}
+
 // What is kept of each resident: their own (key worker, or a session they have open), the profile, risks, Get ready (the next visit's, made by itself, too) and
 // the last few sessions. Files, proofs, record requests, forms and older notes stay on the server.
 export const LAST_NOTES = 5;

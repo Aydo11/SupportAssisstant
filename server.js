@@ -829,6 +829,8 @@ const usePack = () => {
 };
 usePack();
 const spot = async (f, maxPages) => { const hit = findForm && findForm(await wordsIn(f, maxPages), f.name); return hit?.confidence >= SURE ? hit : null; };
+// Ends every open My Week sign-in of one tenant.
+const endTenant = (id) => { for (const a of (store._tenantAccounts ?? []).filter((x) => x.residentId === id)) for (const open of [sessions, tickets]) endSessions(open, a.username); };
 const routes = {
   // Sign-in. The cookie holds only a random token; who someone is and their role are looked up on the server.
   "POST /api/login": (_, b, __, ___, res) => {
@@ -912,7 +914,7 @@ const routes = {
   "POST /api/logout": (_, __, ___, me, res) => { sessions.delete(me.token); res.setHeader("set-cookie", sessionCookie("", 0, res.secure)); return { ok: true }; },
   "GET /api/me": (_, __, ___, me) => ({ name: me.name, role: me.role, username: me.account.username, mustChange: me.account.mustChange, demo: DEMO,
     twoStep: { on: !!me.account.totp, needed: required(me.role, twoStepPolicy()), backupsLeft: me.account.backups?.length ?? 0 } }),
-  "POST /api/password": (_, b, __, me) => { changePassword(me.account, b.current, b.next); endSessions(sessions, me.account.username, me.token); endSessions(tickets, me.account.username); save(); return { ok: true }; }, // signed out everywhere else
+  "POST /api/password": (_, b, __, me) => { try { changePassword(me.account, b.current, b.next); } finally { writeStore(); } /* the wrong-password count is kept */ endSessions(sessions, me.account.username, me.token); endSessions(tickets, me.account.username); save(); return { ok: true }; }, // signed out everywhere else
   // Admins only: set up or change someone's sign-in. create and reset make a one-time temporary password, returned once
   // for the admin to give in person and never stored or logged; they must choose their own at next sign-in.
   // Every change ends that person's open sessions and is logged with who and when.
@@ -1409,6 +1411,7 @@ const routes = {
     const twoStep = b.twoStep ?? twoStepPolicy();
     store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, officePhone, outOfHours, signWithinMins, checkMode, liveTranscript, tenantSignIn, twoStep, housing: home };
     store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, officePhone, outOfHours, signWithinMins, checkMode, liveTranscript, tenantSignIn, twoStep, housing: home, by: me.name, at: new Date().toISOString() });
+    if (!tenantSignIn) for (const a of store._tenantAccounts ?? []) endTenant(a.residentId); // turned back on later, they sign in again
     setContact(); save(); return store._settings;
   },
   // Settings → Services. Everyone reads it (the Session guide uses it); managers and admins change it; only admins import.
@@ -1493,7 +1496,7 @@ const routes = {
     if (!e.from && r.workerWas) e.from = r.workerWas; // the history says who it was, e.g. someone who has left
     setWorkers(); save(); return e;
   },
-  "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); for (const k of Object.keys(store._provDrafts ?? {})) if (k.startsWith(`${r.id}|`)) delete store._provDrafts[k]; /* unfinished provider forms: the signed PDFs stay */ save(); return { ok: true }; },
+  "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); for (const k of Object.keys(store._provDrafts ?? {})) if (k.startsWith(`${r.id}|`)) delete store._provDrafts[k]; /* unfinished provider forms: the signed PDFs stay */ endTenant(r.id); save(); return { ok: true }; },
   "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },
   "POST /api/residents": (_, b) => { askSameName(b); return { id: createResident(b).id }; },
   // Bulk import from a spreadsheet (sheetimport.js): read (match columns), check (nothing saved), run. The file comes with each step; nothing is kept.
@@ -2097,7 +2100,11 @@ const routes = {
     b.plain = b.plain === true; // "Write it without the AI": built by code from these answers (ai.js plainNote)
     if (aboutThem(b.wentWell, r.name.split(" ")[0])) { b.summary = `${b.summary ?? ""}\n- Going well: ${b.wentWell}`.trim(); b.wentWell = ""; } // the worker's own words are never shown as the resident's
     b.words = bareQuote(b.words); b.wentWell = bareQuote(b.wentWell); if (b.felt) b.felt = { ...b.felt, words: bareQuote(b.felt.words) }; // the note adds the quote marks
-    const s = state(r.id), sess = openSession(s), words = String(b.words || "").trim();
+    const s = state(r.id), sess = openSession(s);
+    // One line each: a line break in an answer can never start a new part ("WORKER SUMMARY:") in what the note is made from.
+    const line = (x) => String(x ?? "").replace(/\s*[\r\n\u2028\u2029]+\s*/g, " ").trim(), words = line(b.words);
+    for (const k of ["start", "duration", "how", "worker", "outcome"]) if (typeof b[k] === "string") b[k] = line(b[k]);
+    b.answers = (Array.isArray(b.answers) ? b.answers : []).map((a) => ({ ...a, q: line(a?.q), a: line(a?.a) }));
     // What they typed to fix this note (a result, the proof, something they did) is not on the page: it stays when the note is written again.
     const kept = s.draft?.focusKey === focusKey(s.prep) ? s.draft?.kept ?? [] : [];
     for (const k of kept) { const now = String(b[k.field] ?? "").trim(); if (k.add ? !now.includes(k.text) : now === k.was) b[k.field] = k.add ? `${now} ${k.text}`.trim() : k.text; }
@@ -2117,7 +2124,6 @@ const routes = {
     if (!words) bad("Add what the resident said, in their words.");
     if ((b.followUps || []).some((f) => f.status === "dropped" && !String(f.reason || "").trim())) bad("Give the reason for each action you drop.");
     if ("safeguarding" in b && !["none", "concern"].includes(b.safeguarding)) bad("Answer the safeguarding check: any concerns today?");
-    const line = (x) => String(x ?? "").replace(/\s*\n\s*/g, " ").trim();
     // "Yes, I'm worried" in the write-up tells the manager like the Worried? button: once, so not again when Worried? was
     // already pressed for this session or the write-up is redrafted.
     if (b.safeguarding === "concern" && line(b.safeguardingNote) && !(s.flags ?? []).some((f) => f.source === "concern" && ukDay(f.at) >= sess.date))
@@ -3173,6 +3179,7 @@ createServer((req, res) => used.run(new Set(), async () => {
     // Every API request needs a signed-in session (except signing in). Role and name come from the account, never the browser.
     let me = null;
     if (url.pathname.startsWith("/api/")) {
+      if (req.method !== "GET" && req.headers["sec-fetch-site"] === "cross-site") return send(403, { error: "This can only be sent from Pathway itself." }); // another website can't sign a browser in or change anything
       const sess = sessionFor(sessions, req.headers.cookie), account = sess && everyAccount().find((a) => a.username === sess.username), who = whoIs(account);
       const stop = gate(`${req.method} ${url.pathname}`, who, account);
       if (stop) return send(stop.status, { error: stop.error });

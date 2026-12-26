@@ -90,6 +90,9 @@ test("accounts: on the staff list, unique usernames, 10+ character passwords", (
   assert.throws(() => setAccount(accounts, staff, { name: "Ann Admin", username: "jo.bloggs", password: "long-enough-1" }), /taken/);
   assert.throws(() => setAccount(accounts, staff, { name: "Ann Admin", username: "ann", password: "short" }), /10 characters/);
   assert.throws(() => changePassword(accounts[0], "wrong", "my-own-password"), /current password/);
+  for (let i = 0; i < 3; i++) assert.throws(() => changePassword(accounts[0], "wrong", "my-own-password"), /current password/);
+  assert.throws(() => changePassword(accounts[0], "wrong", "my-own-password"), /Too many wrong passwords/);
+  assert.throws(() => changePassword(accounts[0], "wrong", "my-own-password"), (e) => e.status === 423); // locked, like signing in
   assert.equal(accounts[0].mustChange, true);
 });
 

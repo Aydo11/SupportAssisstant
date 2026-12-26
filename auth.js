@@ -146,8 +146,15 @@ export function accountOp(account, b, accounts = []) {
 // Active, locked (by an admin, or after wrong passwords), turned off, or no sign-in. For lists and profiles.
 export const statusOf = (account, row, now = Date.now()) => (row?.disabled ? "disabled" : !account ? "none" : account.locked || account.lockedUntil > now ? "locked" : "active");
 
-export function changePassword(account, current, next) {
-  if (!verifyPassword(current, account.hash)) fail("Your current password is not right.");
+export function changePassword(account, current, next, now = Date.now()) {
+  // Wrong guesses count and lock the same way as signing in, so a left-open page can't be used to find the password.
+  const locked = () => fail(`Too many wrong passwords. Try again after ${ukTime(account.lockedUntil)}, or ask an admin to reset it.`, 423);
+  if (account.lockedUntil > now) locked();
+  if (!verifyPassword(current, account.hash)) {
+    account.fails = (account.fails || 0) + 1;
+    if (account.fails >= MAX_FAILS) { account.fails = 0; account.lockedUntil = now + LOCK_MS; locked(); }
+    fail("Your current password is not right.");
+  }
   const problem = passwordProblem(next);
   if (problem) fail(problem);
   if (next === current) fail("Pick a new password, not the one you have now.");

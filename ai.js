@@ -320,8 +320,8 @@ const visitLines = (ctx) => {
 // Demo next steps: built only from what the worker and resident typed, with no date (the server marks it "suggested date â€” confirm").
 function mockSteps(ctx) {
   const name = ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident", worker = ctx.match(/Worker: ([^.\n]+)\./)?.[1] ?? "";
-  const outcome = ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1], words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1];
-  const did = ctx.match(/WHAT WE DID \(worker\): ([^.\n]{6,80})/)?.[1]?.trim().replace(/^./, (c) => c.toLowerCase()); // first sentence of What we did
+  const outcome = ctx.match(/^WHAT CAME OUT OF IT \(worker\): ([^\n]*)/m)?.[1], words = ctx.match(/^RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1];
+  const did = ctx.match(/^WHAT WE DID \(worker\): ([^.\n]{6,80})/m)?.[1]?.trim().replace(/^./, (c) => c.toLowerCase()); // first sentence of What we did
   return [
     ...(outcome ? [{ text: `Check with ${name} how this went: ${outcome}`, due: "", who: worker, whoKind: "worker", basis: outcome }] : []),
     ...(words ? [{ text: `${name} to bring any letters about this to the next session`, due: "", who: name, whoKind: "resident", basis: words }] : []),
@@ -358,10 +358,10 @@ function mockRms(ctx) {
     .map((m) => stepSentence({ text: m[1], when: longDate(m[2]), who: m[3], idea: m[4] }));
   const lc = (s) => (s.startsWith(name) ? s : s.charAt(0).toLowerCase() + s.slice(1)), dot = (s) => s.replace(/\s*$/, "").replace(/([^.!?"])$/, "$1.");
   const given = (x) => x && !/NOT GIVEN/.test(x) ? x : "";
-  const v = visitLines(ctx), sum = ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "", outcome = get("WHAT CAME OUT OF IT \\(worker\\)");
+  const v = visitLines(ctx), sum = ctx.match(/^WORKER SUMMARY:\n([^\n]*)/m)?.[1] ?? "", outcome = get("WHAT CAME OUT OF IT \\(worker\\)");
   const answers = [...ctx.matchAll(/^Q\d+: (.*)\nRESIDENT ANSWER \(as typed\): (.+)$/gm)].filter((m) => m[2].trim()).map((m) => `We talked about: ${m[1].replace(/["“”]/g, "").trim().replace(/([^?])$/, "$1?")} ${name}'s answer: ${dot(m[2].trim())}`); // the question unquoted: quotes are for the resident's words only
   const extra = (get("WORKER'S ANSWERS TO EARLIER QUESTIONS \\(facts, in the worker's words\\)").split(" | ").filter(Boolean)).filter((x) => x.includes(" Answer: ")).map((x) => dot((x.split(" Answer: ")[1] ?? "").replace(/^./, (c) => c.toUpperCase())));
-  const well = get("WHAT'S GOING WELL \\(resident's words, quote exactly\\)"), felt = get("HOW THE RESIDENT FELT IT WENT"), material = get("MATERIAL USED"), words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? "";
+  const well = get("WHAT'S GOING WELL \\(resident's words, quote exactly\\)"), felt = get("HOW THE RESIDENT FELT IT WENT"), material = get("MATERIAL USED"), words = ctx.match(/^RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? "";
   const notGiven = ctx.match(/^RESIDENT'S OWN WORDS: none: (.*?) \(say so/m)?.[1] ?? "", stepsDone = get("STEP RESULTS \\(the worker's taps; each means only what it says\\)"); // said plainly: never a quote
   const [H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11] = noteHeadings(name);
   const sg = v ? (/^CONCERN RAISED: /.test(v.sg) ? `A safeguarding concern was raised: ${dot(v.sg.replace(/^CONCERN RAISED: /, ""))}` : `No safeguarding concerns today.`) : "";
@@ -530,9 +530,9 @@ const mocks = {
     sections: [
       ...(visitLines(ctx) ? [{ heading: "About the visit", text: `${visitLines(ctx).about} How they seemed: ${visitLines(ctx).presented}. Room or home: ${visitLines(ctx).home}. Safeguarding check: ${visitLines(ctx).sg}. Time: ${visitLines(ctx).time}.`, source: "worker" }] : []),
       { heading: "Goal / risk", text: ctx.match(/RISKS WORKED ON \(risk assessment\): ([^\n]*)/)?.[1] + "; " + ctx.match(/GOALS WORKED ON: ([^\n]*)/)?.[1], source: "plan" },
-      { heading: "What we did", text: (ctx.match(/^FOCUS CHOSEN: (.*)$/m)?.[1].replace(/^(.*?)\. (.*)\.$/, "Focus: $1. $2. ") ?? "") + (ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? ""), source: "worker" },
-      { heading: "What came out of it", text: (ctx.match(/WHAT CAME OUT OF IT \(worker\): ([^\n]*)/)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "") + ".", source: "worker" },
-      { heading: "What changed", text: ctx.match(/^RESIDENT'S OWN WORDS: none: (.*?) \(say so/m)?.[1] ? `${ctx.match(/^RESIDENT'S OWN WORDS: none: (.*?) \(say so/m)[1]}.` : `${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident"} said: "${ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`, source: "resident" },
+      { heading: "What we did", text: (ctx.match(/^FOCUS CHOSEN: (.*)$/m)?.[1].replace(/^(.*?)\. (.*)\.$/, "Focus: $1. $2. ") ?? "") + (ctx.match(/^WORKER SUMMARY:\n([^\n]*)/m)?.[1] ?? ""), source: "worker" },
+      { heading: "What came out of it", text: (ctx.match(/^WHAT CAME OUT OF IT \(worker\): ([^\n]*)/m)?.[1] ?? "[NOT GIVEN]").replace(/\.$/, "") + ".", source: "worker" },
+      { heading: "What changed", text: ctx.match(/^RESIDENT'S OWN WORDS: none: (.*?) \(say so/m)?.[1] ? `${ctx.match(/^RESIDENT'S OWN WORDS: none: (.*?) \(say so/m)[1]}.` : `${ctx.match(/RESIDENT: (\w+)/)?.[1] ?? "The resident"} said: "${ctx.match(/^RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? ""}"`, source: "resident" },
       { heading: "Proof", text: /PROOF SAVED: none/.test(ctx) ? "Talk only: no proof yet." : ctx.match(/PROOF SAVED: ([^\n]*)/)[1] + " (saved to Proofs).", source: "worker" },
     ],
     nextStep: "Thu 17 Dec: check the budget again.",
