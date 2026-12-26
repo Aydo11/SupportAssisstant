@@ -103,12 +103,12 @@
 .wd-ring,.wd-down{justify-self:stretch;text-align:center!important;font-weight:650!important;border-radius:26px!important}.wd-ring{color:#fff!important;background:#2F7A4F;box-shadow:0 3px 0 #1D5434}.wd-down{color:#18242D!important;background:#FFFAF0;box-shadow:0 2px 0 #A9B5B1}
 
 /* The film strip */
-.wd-film{top:auto;display:grid;gap:10px;justify-items:center;padding:12px 0 calc(8px + env(safe-area-inset-bottom));background:#1D2230;color:#FFF3D6;animation:wd-rise .34s cubic-bezier(.32,.72,0,1)}
+.wd-film{top:auto;display:grid;gap:6px;justify-items:center;padding:8px 0 calc(4px + env(safe-area-inset-bottom));background:#1D2230;color:#FFF3D6;animation:wd-rise .34s cubic-bezier(.32,.72,0,1)}
 @keyframes wd-rise{from{transform:translateY(100%)}}
-.wd-head{display:flex;align-items:center;justify-content:space-between;gap:16px;width:min(56rem,100%);box-sizing:border-box;padding:0 16px}.wd-head p{margin:0;text-wrap:balance}.wd-head .wd-btn{flex:none}
-.wd-strip{box-sizing:border-box;display:flex;gap:0;max-width:100%;margin:0;padding:12px 10px;overflow-x:auto;list-style:none;background:#0F131D;background-image:radial-gradient(#3A4359 0 3px,transparent 3.5px),radial-gradient(#3A4359 0 3px,transparent 3.5px);background-size:16px 10px;background-repeat:repeat-x;background-position:0 1px,0 calc(100% - 1px)}
-.wd-strip button{display:grid;gap:4px;align-content:start;width:140px;height:100%;padding:6px;text-align:left;background:none;border:0;border-radius:6px;color:#FFF3D6;font-size:1rem;line-height:1.25}
-.wd-strip canvas{width:128px;height:94px;image-rendering:pixelated;border-radius:3px;transition:transform .12s var(--mw-out)}
+.wd-head{display:flex;align-items:center;justify-content:space-between;gap:16px;width:min(56rem,100%);box-sizing:border-box;padding:0 16px}.wd-head p{margin:0;line-height:1.25;text-wrap:balance}.wd-head .wd-btn{flex:none}
+.wd-strip{box-sizing:border-box;display:flex;gap:0;max-width:100%;margin:0;padding:10px 8px;overflow-x:auto;list-style:none;background:#0F131D;background-image:radial-gradient(#3A4359 0 3px,transparent 3.5px),radial-gradient(#3A4359 0 3px,transparent 3.5px);background-size:16px 10px;background-repeat:repeat-x;background-position:0 1px,0 calc(100% - 1px)}
+.wd-strip button{display:grid;gap:4px;align-content:start;width:max-content;height:100%;padding:4px 6px;white-space:nowrap;text-align:left;background:none;border:0;border-radius:6px;color:#FFF3D6;font-size:1rem;line-height:1.25}
+.wd-strip canvas{width:114px;height:84px;image-rendering:pixelated;border-radius:3px;transition:transform .12s var(--mw-out)}
 .wd-strip button:active canvas{transform:scale(.96)}
 .wd-strip :focus-visible{outline-color:#F4D08A;box-shadow:none;outline-offset:-2px}
 @media(hover:hover) and (pointer:fine){.wd-strip button:hover canvas{transform:translateY(-3px)}}
@@ -121,7 +121,7 @@
 .wd-note[aria-pressed=true]::before{content:"";position:absolute;left:50%;top:-7px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#A5483B;box-shadow:inset 3px 3px 0 #D98270,0 3px 0 rgb(60 30 20/.35);animation:wd-in .12s ease}
 .wd-ends{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
 @media(max-width:24rem){.wd-top{gap:7px;font-size:.9375rem}.wd-day{font-size:1rem}.wd-prac{padding:1px 6px}}
-@media(max-height:44rem){.wd-strip button{width:128px}.wd-strip canvas{width:114px;height:84px}}
+@media(max-height:44rem){.wd-strip canvas{width:87px;height:64px}}
 /* Things change at once: no bobbing, no sliding */
 @media(prefers-reduced-motion:reduce){.wd *,.wd *::before,.wd *::after{animation:none!important;transition:none!important}.wd-float{animation:none;opacity:1}}
 @media(forced-colors:active){.wd-tag,.wd-sign,.wd-btn,.wd-says button,.wd-note{border:2px solid}}

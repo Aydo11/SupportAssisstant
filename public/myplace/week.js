@@ -98,7 +98,7 @@ export const week = {
   ],
 
   end: { title: "That's your practice week",
-    game: { start: ["That was your week. Tap a picture to try it another way."], call: ["Hello, it's the nurse. Is now a good time?", "Yes, thank you.", "10:30, and no travel. You were ready."], kept: ["It's on your noticeboard now."] }, // call: a phone appointment on Friday
+    game: { start: ["That was your week. Tap a picture to change it."], call: ["Hello, it's the nurse. Is now a good time?", "Yes, thank you.", "10:30, and no travel. You were ready."], kept: ["It's on your noticeboard now."] }, // call: a phone appointment on Friday
     covered: [ // open: not settled yet, so it gets no tick
       { if: { charged: "paid" }, text: "Service charge: paid, with electricity included." }, { if: { charged: "talk" }, open: true, text: "Service charge: {due} still owed. You've asked to talk about it." },
       { if: { meals: { min: 2 } }, text: "Meals: both covered." }, { if: { meals: { max: 1 } }, open: true, text: "Meals: {meals} of 2. There's food in the cupboard for the other." },
