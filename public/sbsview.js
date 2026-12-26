@@ -12,6 +12,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 let help = null;
 export const sessionHelp = async (api) => { try { const h = await api("/api/session-help"); if (h?.guidance) help = h; } catch { /* the last one opened, or the "could not be opened" words */ } return help; };
 
+export const helpNow = () => help;
+
 // Pause and get guidance: a box over the screen, so nothing under it changes and Go back is exactly where they were.
 // onWorry: the page's own worry form. With none, the same report is sent from here.
 export function openGuidance({ api, r, first, onCall = "", topic = "", toast, onWorry }) {

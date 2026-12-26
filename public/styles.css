@@ -767,6 +767,8 @@ form.login-card{animation:up .35s cubic-bezier(.2,.8,.2,1) both}
 .login-note{text-align:center;margin:0}
 .login .hint{font-size:13.5px;margin:2px 0 6px}
 @media (prefers-reduced-motion:reduce){form.login-card{animation:none}}
+/* A front door beside the sign-in card, on wide screens only: a phone never downloads it. Decoration, so no words for it. Made by art/athome.py. */
+@media (min-width:1220px) and (min-height:620px){.login::before{content:"";position:absolute;right:calc(50% + 250px);top:50%;width:330px;height:430px;transform:translateY(-50%);background:url(/athome/door.webp) center/contain no-repeat}}@media print{.login::before{display:none}}
 /* First sign-in: step dots and the tour cards */
 .steps{display:flex;align-items:center;gap:10px}
 .dots{display:flex;gap:6px}.dots i{width:8px;height:8px;border-radius:3px;background:var(--line-strong);transition:width .2s}

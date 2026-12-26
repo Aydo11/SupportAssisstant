@@ -10,9 +10,9 @@ import { careProblem, SEED_CARDS, CARD_FIELDS, CARD_TOPICS, ADAPT_MAX, CONTACT_M
 const today = "2026-12-26", card = SEED_CARDS[1], opts = { by: "Sam Patel", at: "2026-12-26T10:00:00Z", today };
 const full = { ...demoGuidance("2027-06-01"), outOfHours: { name: "On-call", phone: DEMO_ON_CALL } };
 
-test("the seven starting cards are complete, say when to pause, and are not approved", () => {
-  assert.deepEqual(SEED_CARDS.map((c) => c.topic), ["money", "food", "travel", "home", "id", "mental", "open"]);
-  assert.equal(new Set(SEED_CARDS.map((c) => c.id)).size, 7);
+test("the eight starting cards are complete, say when to pause, and are not approved", () => {
+  assert.deepEqual(SEED_CARDS.map((c) => c.topic), ["money", "food", "travel", "home", "home", "id", "mental", "open"]);
+  assert.equal(new Set(SEED_CARDS.map((c) => c.id)).size, 8);
   for (const c of SEED_CARDS) {
     const again = cleanCard(c, opts); // passes the same checks as a card a manager types
     for (const [k] of CARD_FIELDS) { assert.ok(c[k].length, `${c.id} ${k}`); assert.deepEqual(again[k], c[k]); }
@@ -129,7 +129,7 @@ test("server: who can read and change; honest states; two managers never save ov
   const start = (await call("jo.bloggs", path)).json, late = "2099-01-01";
   assert.equal(start.guidance.state, "ok");
   assert.deepEqual(start.guidance.outOfHours, { name: "Example on-call manager", phone: DEMO_ON_CALL }); // the on-call number in Settings, not a second one
-  assert.equal(start.cards.length, 7);
+  assert.equal(start.cards.length, 8);
   assert.ok(start.cards.every((c) => c.on && c.state === "missing" && !c.owner));
   // Workers and the auditor read; the RSL, the agent and anyone signed out get nothing. None of them can change anything.
   for (const [who, get, post] of [["jo.bloggs", 200, 403], ["priya.shah", 200, 403], ["rhona.price", 403, 403], ["lee.turner", 403, 403], ["nobody", 401, 401]]) {
@@ -166,7 +166,7 @@ test("server: a real install starts with no guidance, no numbers and nothing app
   if ((await call("admin", "/api/session-help")).status === 401) await call("admin", "/api/login", { username: "morgan.vale", password: "a long enough one" });
   const d = (await call("admin", "/api/session-help")).json;
   assert.deepEqual([d.guidance.state, d.guidance.text, d.guidance.link, d.guidance.owner, d.guidance.contacts, d.guidance.outOfHours], ["missing", "", "", "", [], { name: "", phone: "" }]);
-  assert.ok(d.cards.length === 7 && d.cards.every((c) => c.state === "missing"));
+  assert.ok(d.cards.length === 8 && d.cards.every((c) => c.state === "missing"));
 });
 
 test("care setting: only supported housing runs; the others are refused and say why", () => {

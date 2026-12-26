@@ -19,6 +19,7 @@
  * @property {Array<Object>} [services]   The admin Services directory (used by essentials). Never anything else.
  * @property {() => "tenant"|"worker"} [by]  Who is typing now (used by bills, else "tenant").
  * @property {string[]} [goals]  The resident's support plan goals, as written on file (used by goal-steps). Never invented.
+ * @property {(id: string) => string} [cardNote]  "Not approved by your organisation yet" and the like for an activity card, else "" (used by things-at-home).
  *
  * @typedef {Object} Flow
  * @property {string} id
@@ -84,5 +85,6 @@ import { myMedicines } from "./my-medicines.js";
 import { fromHospital } from "./from-hospital.js";
 import { repair } from "./repair.js";
 import { homeSafe } from "./home-safe.js";
+import { thingsAtHome } from "./things-at-home.js";
 /** @type {Flow[]} */
-export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning, warningSigns, safetyPlan, stayingSafer, triggers, bodyMap, isThisOk, whosHome, whereNow, hardDays, moveOn, licence, appointments, court, moneyTaken, overdose, gpDentist, myMedicines, fromHospital, repair, homeSafe, strengths, cv, workPay, mealWeek, getThere, goalSteps, whatMatters, weekWeather, sortWorries, backInTouch, billsSort, letterUrgent, interview];
+export const MORE_FLOWS = [documents, housing, healthAppt, essentials, community, bills, wellbeing, digital, rights, feedback, decide, share, people, debts, benefitCheck, moneyStopped, arrears, warning, warningSigns, safetyPlan, stayingSafer, triggers, bodyMap, isThisOk, whosHome, whereNow, hardDays, moveOn, licence, appointments, court, moneyTaken, overdose, gpDentist, myMedicines, fromHospital, repair, homeSafe, thingsAtHome, strengths, cv, workPay, mealWeek, getThere, goalSteps, whatMatters, weekWeather, sortWorries, backInTouch, billsSort, letterUrgent, interview];

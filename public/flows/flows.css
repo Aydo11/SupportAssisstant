@@ -197,3 +197,21 @@
 @keyframes gm-spark{from{opacity:0;transform:scale(.3)}}
 @keyframes jb-walk{from{transform:translateX(var(--from))}}
 @keyframes jb-open{from{transform:scaleX(1)}}
+/* Things at home: a sheet of 20 modelled pictures (5 across, 4 down) played one at a time. Every step has its own still. */
+.th{display:grid;gap:14px;min-width:0}.th h2:focus{outline:none}
+.th-before{margin:0;padding:10px 14px;border:1px solid var(--amber-line);border-radius:var(--radius);background:var(--amber-soft);color:var(--amber-ink)}
+.th-show{display:grid;gap:8px;align-content:start;justify-items:start}
+.th-pic,.th-still{background-size:500% 400%;background-repeat:no-repeat;aspect-ratio:4/3}
+.th-pic{width:100%;max-width:640px}.th-lost{margin:0}
+.th-play{min-width:110px}
+.th-steps{list-style:none;margin:0;padding:0;display:grid;gap:8px;align-content:start}
+.th-step{width:100%;min-height:50px;display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;align-items:center;text-align:left;padding:8px;border:2px solid var(--line);border-radius:var(--radius);background:var(--card);color:var(--ink);font:inherit;font-size:17px;line-height:1.4;cursor:pointer}
+.th-step[aria-current]{border-color:var(--brand);background:var(--brand-soft)}
+.th-still{width:112px}
+.th-stop{border:1px solid var(--red-line);border-radius:var(--radius);padding:12px 14px;background:var(--red-soft);color:var(--ink)}.th-stop h3{margin:0 0 6px;color:var(--red-ink)}.th-stop a{color:inherit;display:inline-block;padding:3px 0}
+.th-from summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.th{scroll-margin-top:140px}
+@media (max-width:599px){.act .fl-things :is(.btn,.chip,.th-from summary,.th-stop a,.th-step){min-height:50px}}
+@media (hover:hover){.th-step:hover{border-color:var(--brand)}}
+@media (prefers-reduced-motion:reduce){.th-play{display:none}}
+@container (min-width:720px){.th{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}.th>*{grid-column:1/-1}.th>.th-show{grid-column:1}.th>.th-steps{grid-column:2}}

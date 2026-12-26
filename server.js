@@ -219,7 +219,8 @@ store._services ??= SERVICE_SEED.map((x) => ({ ...x }));
 // Settings → Get support links: the tenants' public page (public/support.html).
 store._supportLinks ??= SUPPORT_SEED.map((x) => ({ ...x }));
 // Settings → Session activities, and Safeguarding guidance and contacts (public/sessionlib.js). A real install starts with no guidance and no card approved.
-store._sessionCards ??= SEED_CARDS.map((x) => ({ ...x }));
+store._sessionCards ??= [];
+for (const x of SEED_CARDS) if (!store._sessionCards.some((c) => c.id === x.id)) store._sessionCards.push({ ...x }); // a card new in this version joins the list, not approved (cards are never deleted, only turned off)
 if (DEMO && !store._guidance) { store._guidance = demoGuidance(new Date(Date.now() + 180 * 864e5).toISOString().slice(0, 10)); store._settings.onCall ||= DEMO_ON_CALL; }
 store._guidance ??= { ...NO_GUIDANCE };
 // How many tenants one key worker should have. Over it shows as overloaded on the Staff pages.
