@@ -135,13 +135,13 @@ export function planImport({ people, logs, docs, assign = {}, onFile = {}, docsO
     const take = p.notes.filter((n) => n.action === "import"), dates = take.map((n) => n.date).sort();
     const problems = [...p.problems, ...p.notes.flatMap((n) => n.problems.length || n.action === "skip" ? [`${n.file} row ${n.line}: ${n.action === "skip" ? n.why : n.problems.join(" ")}`] : []),
       ...p.docs.filter((d) => d.action === "skip").map((d) => `${d.name}: ${d.why}`)];
-    return { key: p.key, name: p.name, status: p.status, label: p.label ?? p.name, problems, notes: take.length, from: dates[0] ?? "", to: dates.at(-1) ?? "",
+    return { key: p.key, name: p.name, status: p.status, label: p.label ?? p.name, problems, already: problems.filter((x) => /: Already on file/.test(x)).length, notes: take.length, from: dates[0] ?? "", to: dates.at(-1) ?? "",
       late: take.filter((n) => n.daysLate >= 2).length, skipped: p.notes.length - take.length + p.docs.filter((d) => d.action === "skip").length, docs: p.docs.filter((d) => d.action === "import").length,
       folders: Object.entries(Object.groupBy(p.docs.filter((d) => d.action === "import"), (d) => d.folder)).map(([f, l]) => [f, l.length]), items: [...p.notes, ...p.docs] };
   });
   const counts = { residents: rows.length, newAccounts: rows.filter((r) => r.status === "new").length, existing: rows.filter((r) => r.status === "existing").length,
     notes: rows.reduce((a, r) => a + r.notes, 0), docs: rows.reduce((a, r) => a + r.docs, 0), skipped: rows.reduce((a, r) => a + r.skipped, 0),
-    unplaced: unplaced.length, problems: rows.reduce((a, r) => a + r.problems.length, 0) };
+    unplaced: unplaced.length, already: rows.reduce((a, r) => a + r.already, 0), problems: rows.reduce((a, r) => a + r.problems.length - r.already, 0) };
   return { rows, unplaced, counts };
 }
 

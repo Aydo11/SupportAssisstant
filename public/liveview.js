@@ -16,7 +16,7 @@ import { strengthsQ, FELT, FACE, askAbout } from "/voice.js";
 import { SR, MIC, micBtn, wireMics as wireMicsIn } from "/mic.js";
 import { tellCard, wireTellKind, tellDrafted } from "/tellui.js";
 import { byStage, taskStage, STAGES, stageAt, stageHref, stageGuide, stageChecks, stageDone, CHIPS, whenChip, shortVisit } from "/stages.js";
-import { PRESENTED, MET_AT, nextVisitDate, dayWords, openItems } from "/timeline.js";
+import { MAX_NEXT, PRESENTED, MET_AT, nextVisitDate, dayWords, openItems } from "/timeline.js";
 import { IDEAS, SIZES } from "/voice.js";
 import { tagsHtml, wireTags, EVID_KINDS, cleanEvidence, evidMissing } from "/taps.js";
 import { openDemo } from "/demo.js";
@@ -29,7 +29,7 @@ import { todayFocus, chosenLine } from "/focus.js";
 import { pickServices } from "/guide.js";
 import { voiceBar, speak } from "/voicebar.js"; // Dictate, Command and (if the organisation allows) a live transcript
 import { worryLines, SAFE_STEPS } from "/aicore.js";
-import { adviceFor, adviceHtml, aiAdviceHtml, aiWorthAsking } from "/advice.js";
+import { adviceFor, adviceHtml, aiAdviceHtml, aiWorthAsking, seriousIn, helpHtml } from "/advice.js";
 import { viewAttrs } from "/viewer.js";
 import { setTalk, isTalk, noteParts, noteHtml, missing, missHtml, ready, threadHtml, whenLine } from "/talk.js"; // Talk and Note: unless this device chose the older look
 import { phrasesFor, resultPhrases, nextPhrases, tapPhrase, chipsHtml, hasGap, withoutGaps, GAP } from "/phrases.js"; // words to tap, so there is less to type
@@ -164,7 +164,7 @@ export function livePage(app, ctx) {
       if (!speak(L.next.map((x) => ({ text: `${x.text.trim().replace(/\.$/, "")}. Who: ${x.who || "not agreed yet"}.${x.due ? ` By ${dayWords(x.due)}.` : ""}` })))) toast("This browser can't read aloud. Read it out yourself."); },
     onAction: (x) => { const t = x.text.trim();
       if (L.next.some((y) => String(y.text).trim().toLowerCase() === t.toLowerCase())) return toast("That action is already on What we agreed.");
-      if (L.next.length >= 3) return toast("3 next steps is the most. Remove one first.");
+      if (L.next.length >= MAX_NEXT) return toast(`${MAX_NEXT} next steps is the most. Remove one first.`);
       L.next.push({ text: t, who: ownerName(x.owner), due: x.due ?? "", idea: "" }); saved.store(); toast("Added to What we agreed"); drawNote();
       if (tasks[L.at]?.kind === "agree" && !L.end) drawTask(false); } });
   ctx.draftStatus();
@@ -291,13 +291,13 @@ export function livePage(app, ctx) {
       return turnCard(t, o, icon("flag", 26), "Agree what's next", "Choose one next step together", `Ask ${esc(first)}`, `“What would you like to do before we next meet, ${esc(first)}?”`, `
         ${workerLed(r.notes) ? `<div class="lv-nudge" role="note">${icon("info", 18)} <span>Could ${esc(first)} take this one? It builds their confidence.</span></div>` : ""}
         ${L.next.length ? `<ol class="ag-list">${L.next.map((x, n) => `<li><b>${esc(x.text)}</b><span class="muted">${esc(x.who || "who?")} · ${esc(x.due ? dayWords(x.due) : "when?")} · ${esc(x.idea === "theirs" ? `${first}'s idea` : IDEAS[x.idea] ?? "")}${x.size ? ` · ${esc(SIZES[x.size] ?? "")}` : ""}</span><button type="button" class="btn ghost sm" data-ag-del="${n}" aria-label="Remove next step ${n + 1}">Remove</button></li>`).join("")}</ol>` : ""}
-        ${L.next.length < 3 ? `<label class="label" for="ag-text">What will happen?</label><div class="lv-in"${TALK ? " data-no-boxai" : ""}><textarea id="ag-text" rows="2" placeholder="e.g. Post the form to the council and keep the receipt">${esc(pend.text ?? "")}</textarea>${micBtn("ag-text", "Say the next step")}</div>${TALK ? chipsHtml([...L.at ? backSteps() : [], ...nextPhrases(first)], "ag-text", pend.text, { only: true, show: 5 }) : ""}
+        ${L.next.length < MAX_NEXT ? `${L.next.length >= 3 ? '<div class="muted">That\'s 3. Add another only if it matters today.</div>' : ""}<label class="label" for="ag-text">What will happen?</label><div class="lv-in"${TALK ? " data-no-boxai" : ""}><textarea id="ag-text" rows="2" placeholder="e.g. Post the form to the council and keep the receipt">${esc(pend.text ?? "")}</textarea>${micBtn("ag-text", "Say the next step")}</div>${TALK ? chipsHtml([...L.at ? backSteps() : [], ...nextPhrases(first)], "ag-text", pend.text, { only: true, show: 5 }) : ""}
         <div id="ag-more"${TALK && !pend.text && !pend.who && !pend.due ? " hidden" : ""}><div class="label" id="ag-who-l">Who does it?</div><div class="chips tap" role="group" aria-labelledby="ag-who-l">${chips("who", CHIPS.who(first, me))}</div>
         ${dateField({ id: "ag-due", label: "By when?", value: pend.due ?? "", other: "Pick a date…", rule: (iso) => (iso < today() ? "Pick today or a later date." : ""),
           chips: CHIPS.when.map(([label, d]) => ({ label, value: whenChip(d, today(), nextVisit) })).filter((x, i, all) => x.value && all.findIndex((y) => y.value === x.value) === i) /* In a week and Next visit can be the same day: one chip, or both light up */ })}
         <div class="label" id="ag-idea-l">Whose idea?</div><div class="chips tap" role="group" aria-labelledby="ag-idea-l">${chips("idea", Object.entries(IDEAS).map(([k2, w]) => [k2 === "theirs" ? `${first}'s idea` : w, k2]))}</div>
         <div class="label" id="ag-size-l">How big a step? <span class="muted">(optional)</span></div><div class="chips tap" role="group" aria-labelledby="ag-size-l">${chips("size", Object.entries(SIZES).map(([k2, w]) => [w, k2]))}</div>
-        <button type="button" class="btn ghost" id="ag-add">Add this step</button><div class="muted" role="status" id="ag-msg"></div></div>` : `<div class="muted">That's 3: enough for one visit.</div>`}`);
+        <button type="button" class="btn ghost" id="ag-add">Add this step</button><div class="muted" role="status" id="ag-msg"></div></div>` : `<div class="muted">That's ${MAX_NEXT}: the most for one visit.</div>`}`);
     }
     if (t.kind === "felt") return turnCard(t, o, icon("heart", 26), `How did today feel for ${esc(first)}?`, `Let ${esc(first)} tap a face`, `Ask ${esc(first)}`, "“How did today feel for you?”", `
         <div class="lv-faces lv-faces5" role="group" aria-label="How today felt, 1 to 5">${Object.entries(FELT).map(([k, w], n) => `<button type="button" class="lv-face" data-felt="${k}" aria-pressed="${L.felt?.pick === k}"><span aria-hidden="true">${FACE[k]}</span><span>${n + 1} · ${w}</span></button>`).join("")}</div>
@@ -946,10 +946,12 @@ export function livePage(app, ctx) {
       <div class="alert">If someone is in danger now, call <a href="tel:999"><b>999</b></a>. Then follow the safeguarding procedure and tell your manager or on-call${ctx.onCall ? `: <a href="${esc(tel(ctx.onCall))}"><b>${esc(ctx.onCall)}</b></a>` : ""}.</div>
       <details><summary>When to raise a concern</summary><ul class="brief">${SAFETY.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>
       <label for="lv-sg">What is the concern? Say what you saw or heard.</label><textarea id="lv-sg" rows="4" required></textarea>
+      <div id="lv-sg-help" aria-live="polite"></div>
       <div class="muted">This goes to the top of your manager's list straight away, with your name and the time. It cannot be deleted. The safeguarding question in the write-up is filled in from it.</div>
-      <div id="lv-sg-msg" role="alert"></div><button class="btn big-btn">Send to my manager</button>`, (f) => (f.onsubmit = async (e) => {
+      <div id="lv-sg-msg" role="alert"></div><button class="btn big-btn">Send to my manager</button>`, (f) => { const box = f.querySelector("#lv-sg"), help = f.querySelector("#lv-sg-help"); let shown = "";
+      box.oninput = () => { const a = seriousIn(box.value, dirAll); if ((a?.id ?? "") !== shown) { shown = a?.id ?? ""; help.innerHTML = helpHtml(a); } }; f.onsubmit = async (e) => {
       e.preventDefault();
-      const t = f.querySelector("#lv-sg").value.trim();
+      const t = box.value.trim();
       if (!t) return;
       let sent = true;
       try { if (ctx.offline()) throw { offline: true }; await api("/api/concern", { id: r.id, text: t }); }
@@ -958,7 +960,7 @@ export function livePage(app, ctx) {
       saved.sg = "concern"; saved.sgnote = [String(saved.sgnote ?? "").trim(), t].filter(Boolean).join(" "); delete L.more.sg;
       clearAdv(); sheet.close(); drawTask(false);
       toast(sent ? "Saved and sent" : "No signal: it is saved here. Phone your manager or on-call now.");
-    })),
+    }; }),
   };
   root.querySelectorAll("[data-cap]").forEach((b) => (b.onclick = () => SHEETS[b.dataset.cap]()));
   // Tools (the menu, and the rail on wide screens): About shows how to work with them, Voice commands shows the voice bar, All tasks opens the list.

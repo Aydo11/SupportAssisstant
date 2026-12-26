@@ -1,5 +1,5 @@
 // Sign-in: accounts with scrypt password hashes, cookie sessions and lockout. Node built-ins only; pure apart from crypto.
-import { scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { cleanWho } from "./public/aicore.js";
 
 export const SESSION_MS = 12 * 36e5, LOCK_MS = 15 * 6e4, MAX_FAILS = 5;
@@ -40,11 +40,25 @@ export function addressFail(ip, now = Date.now()) {
 // Who is really calling: behind Caddy (deploy/) every request comes from this machine, and Caddy adds the caller's address last.
 export const callerOf = (req) => { const ip = req.socket.remoteAddress ?? ""; return /^(::1|(::ffff:)?127\.)/.test(ip) ? String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1).trim() || ip : ip; };
 // Five wrong passwords in a row lock the account for 15 minutes. A right password clears the count.
-export function login(accounts, username, password, now = Date.now()) {
+// A device this person has signed in on before (a random cookie, kept here only as a hash) has its own count, so a stranger
+// guessing passwords elsewhere can't lock the real person out. It never skips the password or the two-step code.
+const devHash = (d) => createHash("sha256").update(String(d)).digest("hex");
+export const deviceCookie = (d, secure = false) => `dev=${d}; HttpOnly; SameSite=Strict; Path=/api/login; Max-Age=${180 * 86400}${secure ? "; Secure" : ""}`;
+export function rememberDevice(a, device = "") {
+  const known = device && a.devices?.find((x) => x.h === devHash(device));
+  if (known) return (known.fails = 0), device;
+  const d = randomBytes(32).toString("base64url");
+  a.devices = [...(a.devices ?? []), { h: devHash(d), fails: 0 }].slice(-5);
+  return d;
+}
+export function login(accounts, username, password, now = Date.now(), device = "") {
   const typed = String(username ?? "").trim().toLowerCase().slice(0, 80), a = accounts.find((x) => x.username === typed) ?? ghost(typed);
   const locked = () => fail(`This account is locked after ${MAX_FAILS} wrong passwords. Try again after ${ukTime(a.lockedUntil)}, or ask an admin to reset it.`, 423);
-  if (a.lockedUntil > now) locked();
+  const known = device && a.devices?.find((x) => x.h === devHash(device));
+  if (a.lockedUntil > now && !(known && known.fails < MAX_FAILS)) locked();
   if (!verifyPassword(password, a.hash)) {
+    if (known) known.fails++;
+    if (a.lockedUntil > now) fail(WRONG, 401);
     a.fails = (a.fails || 0) + 1;
     if (a.fails >= MAX_FAILS) { a.fails = 0; a.lockedUntil = now + LOCK_MS; locked(); }
     const left = MAX_FAILS - a.fails;

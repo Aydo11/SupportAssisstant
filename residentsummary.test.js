@@ -60,3 +60,15 @@ test("an older note: its quotes come from its text, and a PDF that would change 
   assert.equal(pdfCanShow(summaryDoc(x)), true);
   assert.equal(pdfCanShow("“Dziękuję”"), false);
 });
+
+test("the worker can add a kind line of their own; one about staff matters or someone else is refused", async () => {
+  const { wireSummary } = await import("./public/residentsummary.js");
+  const status = {}, go = { dataset: { rsGo: "print" } }, own = { value: "" }, out = [];
+  const root = { querySelectorAll: (s) => (s === "[data-rs-go]" ? [go] : []), querySelector: (s) => (s === "[data-rs-own]" ? own : s === "[data-rs-next]" ? { value: "" } : status) };
+  const x = { first: "Danny", date: "2026-12-26", worker: "Jo Bloggs", groups: [], off: (l) => keepOff(l, { first: "Danny" }) };
+  wireSummary(root, x, { print: (n, html) => out.push(html), log() {} });
+  own.value = "You told your manager about the risk."; go.onclick();
+  assert.equal(out.length, 0); assert.match(status.textContent, /Take this line out/);
+  own.value = "You did really well with that phone call."; go.onclick();
+  assert.match(out[0], /A note from Jo<\/h2><ul><li>You did really well/);
+});

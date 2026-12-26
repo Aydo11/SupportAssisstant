@@ -121,3 +121,18 @@ test("locked by an admin: no sign-in until unlocked; turned off (left): nobody, 
   assert.throws(() => accountOp(jo, { op: "username", username: "jo.bloggs" }), /already/);
   assert.equal(accountOp(jo, { op: "username", username: "jo.b" }).from, "jo.bloggs");
 });
+
+test("a stranger's wrong guesses lock the account for them, not for a phone the person already signs in on", async () => {
+  const { rememberDevice, deviceCookie } = await import("./auth.js");
+  const a = { username: "jo", hash: hashPassword("right password") }, t = Date.now(), dev = rememberDevice(a);
+  assert.ok(!JSON.stringify(a.devices).includes(dev)); // only a hash is kept
+  for (let i = 0; i < 5; i++) assert.throws(() => login([a], "jo", "guess", t));
+  assert.throws(() => login([a], "jo", "right password", t), /locked/); // the stranger, or a new phone
+  assert.throws(() => login([a], "jo", "right password", t, "made-up-cookie"), /locked/);
+  assert.equal(login([a], "jo", "right password", t, dev), a);
+  rememberDevice(a, dev);
+  const b = { username: "sam", hash: hashPassword("right password") }, own = rememberDevice(b); // the known phone still gets only 5 tries
+  for (let i = 0; i < 5; i++) assert.throws(() => login([b], "sam", "guess", t, own));
+  assert.throws(() => login([b], "sam", "right password", t, own), /locked/);
+  assert.match(deviceCookie("x", true), /HttpOnly; SameSite=Strict; Path=\/api\/login;.*Secure$/);
+});

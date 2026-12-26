@@ -48,7 +48,7 @@ export function residentSummary(r, noteId, { others = [], today = "" } = {}) {
   const steps = readBack(null, s.nextSteps.filter((x) => x !== visit), { first }).map((l) => l.text); // readBack also drops the staff-only ones
   leftOut += s.nextSteps.filter((x) => x !== visit && x.text).length - steps.length;
   const past = sessions(r).filter((x) => x.type !== "Missed").map((x) => x.date), next = visit?.due ?? (r.booked?.date > n.date ? r.booked.date : nextSessionDate(past, n.date)) ?? "";
-  return { first, date: n.date, worker: n.worker ?? "", concern, next: !r.archived && next >= today ? next : "",
+  return { first, date: n.date, worker: n.worker ?? "", concern, off: (line) => keepOff(line, who), next: !r.archived && next >= today ? next : "",
     groups: [{ key: "did", heading: "What we did", lines: did }, { key: "said", heading: "What you said", lines: said }, { key: "steps", heading: "What we agreed to do next", lines: steps.filter((x) => ok(x)) }], leftOut };
 }
 
@@ -61,6 +61,7 @@ export const summaryCard = (x) => `<div class="card rs"><h2>Summary for ${esc(x.
   <p class="muted">For ${esc(x.first)} to keep, in the words of your signed note. Read it, check no one else is named, and untick any line to leave it out. Nothing is sent.</p>
   ${x.concern ? `<p class="warn-text"><b>This note has a safeguarding concern.</b> What was done and said is left off. Ask your manager before you hand anything over.</p>` : ""}
   ${x.groups.map((g, i) => (g.lines.length ? `<fieldset><legend>${esc(g.heading)}</legend>${g.lines.map((l, k) => `<label class="check"><input type="checkbox" checked data-rs="${i}.${k}"><span>${esc(l)}</span></label>`).join("")}</fieldset>` : "")).join("")}
+  <label class="label" for="rs-own">Add something for ${esc(x.first)} (optional)</label><textarea id="rs-own" data-rs-own rows="2" placeholder="e.g. You did really well with that phone call."></textarea>
   <label class="rs-next">Next visit <input type="date" data-rs-next value="${esc(x.next)}"></label><p class="muted">${x.next ? "This is the planned day. Change it if you agreed another day." : "Pick the day if you have agreed one."}</p>
   ${x.leftOut ? `<p class="muted">${x.leftOut} line${x.leftOut === 1 ? " was" : "s were"} left off: about risk, safeguarding, staff matters or someone else.</p>` : ""}
   <div class="row"><button type="button" class="btn" data-rs-go="print">Print</button><button type="button" class="btn ghost" data-rs-go="pdf">Save as PDF</button></div><div class="muted" role="status"></div></div>`;
@@ -70,8 +71,10 @@ export const pdfCanShow = (html) => !/[^\n\x20-\xff–—·’‘“”…→▲
 // out: { print(title, html), pdf(name, html), log(format) } from the page.
 export function wireSummary(root, x, out) {
   root.querySelectorAll("[data-rs-go]").forEach((b) => (b.onclick = () => {
+    const own = root.querySelector("[data-rs-own]")?.value.split(/\n+/).map((l) => l.trim()).filter(Boolean) ?? [], no = own.find((l) => x.off(l));
+    if (no) return void (root.querySelector("[role=status]").textContent = `Take this line out or change it: “${no}”. It sounds like staff matters, a worry, or someone else.`);
     const on = new Set([...root.querySelectorAll("[data-rs]:checked")].map((c) => c.dataset.rs)), how = b.dataset.rsGo;
-    const html = summaryDoc(x, x.groups.map((g, i) => ({ ...g, lines: g.lines.filter((_, k) => on.has(`${i}.${k}`)) })), root.querySelector("[data-rs-next]").value), name = `Summary for ${x.first} - ${x.date}`;
+    const html = summaryDoc(x, [...x.groups.map((g, i) => ({ ...g, lines: g.lines.filter((_, k) => on.has(`${i}.${k}`)) })), { heading: `A note from ${String(x.worker || "your worker").split(" ")[0]}`, lines: own }], root.querySelector("[data-rs-next]").value), name = `Summary for ${x.first} - ${x.date}`;
     if (how === "pdf" && !pdfCanShow(html)) return void (root.querySelector("[role=status]").textContent = "The PDF can't show some of these letters. Use Print instead, so their words stay right.");
     out[how](name, html); out.log();
   }));

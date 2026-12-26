@@ -58,7 +58,7 @@ import { sheetFacts, pickActivity, personalise } from "./public/personal.js";
 import { runOnce, nextRunning } from "./nextjob.js";
 import { openItems, typedWords, keepTold, noteWordCount, goalsOf, wordsLine, translationLine, unquote } from "./public/timeline.js";
 import { dueOf } from "./public/rmssteps.js";
-import { login, newSession, sessionFor, sessionCookie, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword, passwordProblem, usernameProblem, callerOf, addressCheck, addressFail, MAX_FAILS, LOCK_MS } from "./auth.js";
+import { login, newSession, sessionFor, sessionCookie, deviceCookie, rememberDevice, endSessions, whoOf, gate, setAccount, changePassword, hashPassword, accountOp, statusOf, tempPassword, passwordProblem, usernameProblem, callerOf, addressCheck, addressFail, MAX_FAILS, LOCK_MS } from "./auth.js";
 import { secretKey, policyOf, required, POLICIES, startSetup, confirmSetup, useCode, clearTwoStep } from "./twostep.js";
 import { checkElaborate, elabInput, shortAsks, stripAdded, worryLines } from "./public/aicore.js";
 import { fewWords, daysBetween, sessions as noteList, offlineStamp, canWriteNote, nextStepProblem, repeatedSentence, mostlyRepeated, stayFacts, rmsProblems, rmsOnly, CONTACT_DAYS, checkSuggestions, nextPlanned, signProblem, agreedSteps, SESSION_RULES, wordCount, sessionDateProblem, nextSessionDate, nextVisitDate, bookedVisit, gapQuestions, minsSince, signReminders, checkModeOf, notSaid, notSaidLine } from "./public/timeline.js";
@@ -79,7 +79,7 @@ import { planOp, planView, planLine, activePlan } from "./public/staffplan.js";
 import { checkReview, saveReview, signOffReview, lateEntry, afterReview } from "./public/review.js";
 import { folderOp, folderList } from "./folders.js";
 import { tick as loneTick, board as loneBoard, visitsOf, addressOf, minsOk, logRows as loneRows, statusOf as alertStatus, DEFAULT_MINS } from "./lonework.js";
-import { TRANSCRIPT_HEAD, carryAsks, focusStep, liveSteps } from "./public/live.js";
+import { TRANSCRIPT_HEAD, aboutThem, carryAsks, focusStep, liveSteps } from "./public/live.js";
 // The recap without any live transcript lines: those reach the AI only through Write my note (/api/tell).
 const ownTell = (t) => String(t ?? "").split(TRANSCRIPT_HEAD)[0].trim();
 import { rowOf, listOf as caseList, choicesOf, readyViews, viewOp, bulkRun, BULK } from "./caseload.js";
@@ -388,6 +388,12 @@ const allNotes = (r) => {
 // An imported RMS note's next steps, confirmed by a worker or manager: kept beside the note (s.rmsSteps, newest wins), never written into it.
 const rmsConfirmed = (s, n) => { const c = n.source === RM_SOURCE && (s.rmsSteps ?? []).findLast((x) => x.noteId === n.id); return c ? { nextSteps: c.steps, stepsConfirmed: { by: c.by, at: c.at } } : {}; };
 const PROOF_DIR = (id) => join(DATA, "uploads", id, "proofs");
+// What a page may load and run: Pathway's own files, its fonts and the voice model. A script slipped into someone's note cannot run or send anything out.
+// The pages' own inline scripts are allowed by their hash (browsers read line ends as \n).
+const VOICE_HOSTS = [...new Set(["https://huggingface.co", "https://*.huggingface.co", "https://*.hf.co", ...(URL.canParse(process.env.VOICE_MODEL_HOST ?? "") ? [new URL(process.env.VOICE_MODEL_HOST).origin] : [])])].join(" ");
+const pageRules = (html) => [`default-src 'self'`, `script-src 'self' 'wasm-unsafe-eval' blob: ${[...html.replace(/\r\n/g, "\n").matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`).join(" ")}`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src 'self' data: https://fonts.gstatic.com", "img-src 'self' data: blob:", "media-src 'self' blob:", `connect-src 'self' blob: https://fonts.googleapis.com https://fonts.gstatic.com ${VOICE_HOSTS}`,
+  "worker-src 'self' blob:", "frame-src 'self' blob:", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'self'"].join("; ");
 const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
 // Whether an uploaded proof still matches the fingerprint taken at upload, so any change to the file after upload shows.
 // The file is hashed again when its size or time changes, and at least once an hour. Hashing every file on every list
@@ -711,7 +717,7 @@ function signIn(a, res, lostPhone = false) {
   writeStore();
   const token = newSession(sessions, a.username);
   if (lostPhone) sessions.get(token).newPhone = Date.now() + TICKET_MS;
-  res.setHeader("set-cookie", sessionCookie(token, undefined, res.secure));
+  res.setHeader("set-cookie", [sessionCookie(token, undefined, res.secure), deviceCookie(rememberDevice(a, res.device), res.secure)]);
   return { ok: true, mustChange: a.mustChange, first };
 }
 // Signing in with a password, a code or the setup code: wrong ones count against the caller's address.
@@ -784,7 +790,7 @@ const routes = {
   // Sign-in. The cookie holds only a random token; who someone is and their role are looked up on the server.
   "POST /api/login": (_, b, __, ___, res) => {
     let a;
-    try { a = fromAddress(res, () => login(store._accounts, b.username, b.password)); } finally { writeStore(); } // the wrong-password count is kept. Only the account changes, so the worked-out pages are kept
+    try { a = fromAddress(res, () => login(store._accounts, b.username, b.password, Date.now(), res.device)); } finally { writeStore(); } // the wrong-password count is kept. Only the account changes, so the worked-out pages are kept
     if (!whoOf(a, store._staff)) throw Object.assign(new Error(store._staff.find((s) => s.name === a.name)?.disabled ? "This sign-in has been turned off. Ask an admin if you think this is wrong." : "This account is not on the staff list. Ask an admin."), { status: 403 });
     if (needsTwoStep(a)) { // the code (or setting it up) comes next; no session yet
       const ticket = randomBytes(32).toString("base64url"), now = Date.now();
@@ -1136,7 +1142,7 @@ const routes = {
     const spec = provSpec(r, b.code, me), words = wordsOf(set, spec.code), draft = write ? provDraft(r, set, spec.code, me) : null, records = recs.filter((x) => x.code === spec.code && x.set === set).map((x) => ({ ...x, answers: store._provAnswers?.[`${r.id}|${x.file}`] ?? [] }));
     // A new version starts from the last answers, but every line and choice is confirmed again.
     const again = draft && records.at(-1)?.at >= draft.at;
-    return { set, setName: providerName(set), code: spec.code, spec, write, real: realPage(set, spec.code, me), blank: !!blankOf(set, spec.code, me), me: me.name, words: words && { version: words.version, text: words.text, by: words.by, at: words.at }, fill: fillFor(spec, provFill(r)), missed: spec.missed ? missedVisits(r) : [], records,
+    return { set, setName: providerName(set), code: spec.code, spec, write, real: realPage(set, spec.code, me), blank: !!blankOf(set, spec.code, me), me: me.name, agent: propOf(r)?.managingAgent ?? "", words: words && { version: words.version, text: words.text, by: words.by, at: words.at }, fill: fillFor(spec, provFill(r)), missed: spec.missed ? missedVisits(r) : [], records,
       draft: draft && { at: draft.at, data: { ...draft.data, ...(again && { rows: [], checks: [], choice: null }) } } };
   },
   // The form filler: each picked form filled in (the page puts them in one zip), to print and sign by hand. Nothing is filed or marked signed. What was typed
@@ -1328,10 +1334,13 @@ const routes = {
       const name = String(b.name ?? "").slice(0, 120), read = readSheet(Buffer.from(String(b.data ?? ""), "base64"), name, b.sheet), { mapping } = autoMatch("services", read.headings);
       const missing = FIELDS.services.filter(([k, , req]) => req && !mapping.includes(k)).map(([, label]) => label);
       if (missing.length) bad(`No column is matched to ${missing.join(", ")}. Name the columns like the example: Service name, Topics, Area.`);
+      const inFile = new Set();
       const rows = read.rows.map((r) => {
         const v = Object.fromEntries(FIELDS.services.map(([k]) => [k, mapping.includes(k) ? r.cells[mapping.indexOf(k)] ?? "" : ""]));
         if (v.lastChecked) v.lastChecked = toDate(v.lastChecked, read.date1904) || "";
-        try { const row = cleanService(v, { by: me.name, today }), same = list.find((x) => norm(x.name) === norm(row.name) && x.area === row.area); return { row: r.n, name: row.name, status: same ? "existing" : "new", service: row, id: same?.id }; }
+        try { const row = cleanService(v, { by: me.name, today }), same = list.find((x) => norm(x.name) === norm(row.name) && x.area === row.area), twice = `${norm(row.name)}|${row.area}`;
+          if (inFile.has(twice)) return { row: r.n, name: row.name, status: "problem", why: "This service is already higher up in the file." };
+          inFile.add(twice); return { row: r.n, name: row.name, status: same ? "existing" : "new", service: row, id: same?.id }; }
         catch (e) { return { row: r.n, name: v.name, status: "problem", why: e.message }; }
       });
       const matched = read.headings.map((h, i) => ({ heading: h, field: FIELDS.services.find((f) => f[0] === mapping[i])?.[1] ?? "" }));
@@ -1939,6 +1948,7 @@ const routes = {
     return s.prep;
   },
   "POST /api/write": async (r, b, _, me) => {
+    if (aboutThem(b.wentWell, r.name.split(" ")[0])) { b.summary = `${b.summary ?? ""}\n- Going well: ${b.wentWell}`.trim(); b.wentWell = ""; } // the worker's own words are never shown as the resident's
     b.words = bareQuote(b.words); b.wentWell = bareQuote(b.wentWell); if (b.felt) b.felt = { ...b.felt, words: bareQuote(b.felt.words) }; // the note adds the quote marks
     const s = state(r.id), sess = openSession(s), words = String(b.words || "").trim();
     // What they typed to fix this note (a result, the proof, something they did) is not on the page: it stays when the note is written again.
@@ -2250,8 +2260,8 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     return entry;
   },
   // RSL governance (governance.js, docs/rsl-governance.md). Anonymised by construction: initials, references and figures only.
-  "GET /api/rsl": (_, __, url) => {
-    const g = govFor(), { requests, settingsLog } = rslLogs(g.today);
+  "GET /api/rsl": (_, __, url, me) => {
+    const g = govFor(me), { requests, settingsLog } = rslLogs(g.today);
     const f = flatOf(g), short = ({ properties, ...a }) => ({ ...lean(a), properties: properties.length });
     return { today: g.today, scale: !!scaleFacts, settings: g.settings, settingsLog: settingsLog.slice(-5), kinds: REQUEST_KINDS, overall: lean(g.overall),
       agentCount: g.agents.length, propertyCount: f.props.length, worst: g.agents.slice(0, 10).map(short), agentNames: g.agents.map((a) => a.name).sort(),
@@ -2259,32 +2269,32 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
       months: (f.months ??= monthsOf([...f.byRef.values()], g.today)), flagCount: g.flags.length, flags: g.flags.slice(0, 8), requests };
   },
   // Any list, filtered, sorted and one page at a time: ?kind=agents|properties|tenants&q=&agent=&property=&provider=&rag=&flag=&audited=&sort=&dir=&page=
-  "GET /api/rsl/list": (_, __, url) => {
+  "GET /api/rsl/list": (_, __, url, me) => {
     const p = Object.fromEntries(url.searchParams), kind = ["agents", "properties", "tenants"].includes(p.kind) ? p.kind : "agents";
-    const out = listOf(govFor(), kind, p);
+    const out = listOf(govFor(me), kind, p);
     return kind === "tenants" ? out : { ...out, rows: out.rows.map(lean) };
   },
-  "GET /api/rsl/agent": (_, __, url) => {
-    const g = govFor(), i = g.agents.findIndex((x) => x.name === url.searchParams.get("agent")), a = g.agents[i];
+  "GET /api/rsl/agent": (_, __, url, me) => {
+    const g = govFor(me), i = g.agents.findIndex((x) => x.name === url.searchParams.get("agent")), a = g.agents[i];
     if (!a) bad("That managing agent is not on file.");
     const facts = a.properties.flatMap((p) => p.rows), moves = facts.map((f) => f.moveIn).filter(Boolean).sort();
     return { ...lean(a), properties: a.properties.length, rank: i + 1, of: g.agents.length, overall: lean(g.overall), months: monthsOf(facts, g.today, 12),
       firstMoveIn: moves[0] ?? null, lastAudit: facts.map((f) => f.auditDate).filter(Boolean).sort().at(-1) ?? null,
       flags: g.flags.filter((f) => f.agent === a.name), requests: rslLogs(g.today).requests.filter((q) => q.agent === a.name) };
   },
-  "GET /api/rsl/property": (_, __, url) => {
-    const g = govFor(), p = g.agents.find((x) => x.name === url.searchParams.get("agent"))?.properties.find((x) => x.id === url.searchParams.get("id"));
+  "GET /api/rsl/property": (_, __, url, me) => {
+    const g = govFor(me), p = g.agents.find((x) => x.name === url.searchParams.get("agent"))?.properties.find((x) => x.id === url.searchParams.get("id"));
     if (!p) bad("That property is not on file.");
     return { agent: url.searchParams.get("agent"), ...lean(p), months: monthsOf(p.rows, g.today) };
   },
   // Flags, most urgent first, one page at a time: ?level=0|1|2&q=agent&page=
-  "GET /api/rsl/flags": (_, __, url) => {
+  "GET /api/rsl/flags": (_, __, url, me) => {
     const p = Object.fromEntries(url.searchParams), q = String(p.q ?? "").trim().toLowerCase();
-    const list = govFor().flags.filter((f) => (!["0", "1", "2"].includes(p.level) || String(f.level) === p.level) && (!q || f.agent.toLowerCase().includes(q)));
+    const list = govFor(me).flags.filter((f) => (!["0", "1", "2"].includes(p.level) || String(f.level) === p.level) && (!q || f.agent.toLowerCase().includes(q)));
     const size = p.all ? Math.max(1, list.length) : 50, pages = Math.max(1, Math.ceil(list.length / size)), page = Math.min(pages, Math.max(1, Number(p.page) || 1));
     return { total: list.length, page, pages, rows: list.slice((page - 1) * size, page * size) };
   },
-  "GET /api/rsl/tenant": (_, __, url) => tenantSummary(govFor(), url.searchParams.get("ref")) ?? bad("That tenant reference is not on file."),
+  "GET /api/rsl/tenant": (_, __, url, me) => tenantSummary(govFor(me), url.searchParams.get("ref")) ?? bad("That tenant reference is not on file."),
   // Requests are open to the managing agent too: they hold no tenant data.
   "GET /api/rsl/requests": (_, __, ___, me) => rslLogs(ukDay(new Date())).requests.filter((q) => me.role !== "agent" || q.agent === orgOf(store._staff, me.name)),
   "POST /api/rsl/settings": (_, b, __, me) => {
@@ -2297,7 +2307,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
   },
   "POST /api/rsl/request": (_, b, __, me) => {
     rslOnly(me);
-    const list = (store._rslRequests ??= []), q = requestFrom(b, govFor().agents.map((a) => a.name).filter((n) => n !== NO_AGENT), ukDay(new Date()), list.length);
+    const list = (store._rslRequests ??= []), q = requestFrom(b, govFor(me).agents.map((a) => a.name).filter((n) => n !== NO_AGENT), ukDay(new Date()), list.length);
     list.push(q);
     save();
     return q;
@@ -2503,11 +2513,12 @@ if (!store._refSalt) { store._refSalt = randomUUID(); save(); }
 const refOf = (id) => `T-${createHmac("sha256", store._refSalt).update(id).digest("hex").slice(0, 10).toUpperCase()}`;
 const rslSettings = () => { const { by, at, ...s } = store._rslSettings?.at(-1) ?? DEFAULTS; return s; };
 // One roll-up per day and settings, rebuilt after any save. Tenants' proofs are listed without re-hashing the files: only counts are needed.
-const govFor = () => {
-  const today = ukDay(new Date()), key = `${today}|${JSON.stringify(rslSettings())}`;
+// A housing provider's sign-in sees its own homes only (rslMay); an admin sees them all.
+const govFor = (me) => {
+  const org = rslOrg(me), today = ukDay(new Date()), key = `${today}|${JSON.stringify(rslSettings())}|${org}`;
   if (gov?.key === key) return gov.g;
   const names = residents.map((r) => r.name);
-  const facts = scaleFacts ?? residents.map((r) => { const s = state(r.id); return factsOf({ ...r, notes: allNotes(r), proofs: [...r.proofs, ...(s.proofs ?? [])] }, s, propOf(r), today, refOf(r.id), names); });
+  const facts = scaleFacts ?? residents.filter(rslMay(org)).map((r) => { const s = state(r.id); return factsOf({ ...r, notes: allNotes(r), proofs: [...r.proofs, ...(s.proofs ?? [])] }, s, propOf(r), today, refOf(r.id), names); });
   gov = { key, g: rollup(facts, today, rslSettings()) };
   return gov.g;
 };
@@ -2550,7 +2561,7 @@ const auditDraft = async (r, d) => {
   audit.wordCounts = wordCounts(d.input, d.note);
   // Rule checks cap the AI's scores (scoreNote): no proof, no resident's words, [NOT GIVEN] parts, no next step. Any RMS-text problem makes it RED.
   const i = d.input;
-  Object.assign(audit, scoreNote(audit, d.note.sections.map((x) => `${x.heading}: ${x.text}`).join("\n"), { words: String(i.words || "").trim(), proof: [i.proof, ...(i.proofNames || [])].filter(Boolean).join("; "), steps: [...(i.nextSteps || []), ...(d.suggested || [])] }, d.rmsProblems ?? []));
+  Object.assign(audit, scoreNote(audit, d.note.sections.map((x) => `${x.heading}: ${x.text}`).join("\n"), { words: String(i.words || "").trim(), proof: [i.proof, ...(i.proofNames || [])].filter(Boolean).join("; "), steps: [...(i.nextSteps || []), ...(d.suggested || [])], risks: riskBase(r) }, d.rmsProblems ?? []));
   d.auditStale = JSON.stringify(d.note) !== was; // a fix accepted while this check ran: the note still needs checking
   return (d.audit = audit);
 };
@@ -2973,7 +2984,7 @@ async function sendPack(res, me, id) {
   store._recEvents.push(batchEvent({ op: "download", tenants: list.length }, q, store._recEvents, { by: me.name, role: me.role, today: todayIso() }));
   save();
   const today = todayIso(), when = new Date().toLocaleString("en-GB", { timeZone: "Europe/London" }), base = safeName(`${q.name} ${q.id} records pack ${today}`), evs = evOf(q);
-  res.writeHead(200, { "content-type": "application/zip", "content-disposition": `attachment; filename="${base.replace(/[^\w .()-]/g, "_")}.zip"` });
+  res.writeHead(200, { "content-type": "application/zip", "content-disposition": `attachment; filename="${base.replace(/[^\w .()-]/g, "_")}.zip"; filename*=UTF-8''${encodeURIComponent(`${base}.zip`)}` });
   const zip = zipStream(res), cover = [];
   for (const [i, r] of list.entries()) {
     const rec = fullOf(r, me), secs = wholeFile(rec, { anon: false, today, staff: true }), staff = staffFiles(rec).length > 0, folder = `${String(i + 1).padStart(3, "0")} ${safeName(r.name)} (${refOf(r.id)})`, used = new Set();
@@ -3008,7 +3019,7 @@ createServer((req, res) => used.run(new Set(), async () => {
   const send = (code, body, type = "application/json") => { res.writeHead(code, { "content-type": type }); res.end(type === "application/json" ? JSON.stringify(body) : body); };
   try {
     // Caddy (deploy/Caddyfile) says the browser used HTTPS; a client faking it only makes its own cookie stricter.
-    res.secure = req.headers["x-forwarded-proto"] === "https";
+    res.secure = req.headers["x-forwarded-proto"] === "https"; res.device = /(?:^|;\s*)dev=([\w-]{20,60})/.exec(req.headers.cookie ?? "")?.[1] ?? "";
     // For the server's health check (deploy/): ok only when the database answers.
     if (url.pathname === "/healthz") { try { disk.db.prepare("SELECT count(*) FROM kv").get(); return send(200, "ok", "text/plain"); } catch { return send(503, "database not answering", "text/plain"); } }
     // Every API request needs a signed-in session (except signing in). Role and name come from the account, never the browser.
@@ -3123,7 +3134,8 @@ createServer((req, res) => used.run(new Set(), async () => {
       if (a > b || a >= all.length) { res.writeHead(416, { "content-range": `bytes */${all.length}` }); return res.end(); }
       res.writeHead(206, { "content-type": "video/mp4", "accept-ranges": "bytes", "content-range": `bytes ${a}-${b}/${all.length}`, "content-length": b - a + 1, "cache-control": "no-cache" }); return res.end(all.subarray(a, b + 1)); }
     // no-cache: the browser checks for a newer copy every time, so an update never leaves people on an old screen
-    res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-cache" }); res.end(readFileSync(file));
+    const body = readFileSync(file), page = extname(file) === ".html" ? { "content-security-policy": pageRules(body.toString("utf8")) } : {};
+    res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-cache", ...page }); res.end(body);
   } catch (e) {
     console.error(e);
     send(e.status || 500, { error: e.status ? e.message : "Something went wrong on our side. Your work is saved. Please try again.", ...e.extra }); // never raw error text on screen

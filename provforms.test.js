@@ -337,3 +337,11 @@ test("server: guidance is only read; after move-out the forms can be read and no
   assert.deepEqual([o.write, o.draft], [false, null]);
   assert.equal((await call(worker, "/api/provform/open", { id: r.id })).json.rows.find((x) => x.code === "SD1").status.startsWith("Signed"), true);
 });
+
+test("a form printed with another company's name is noticed; the right one, a longer name or a name used once is not", async () => {
+  const { otherAgent } = await import("./public/provforms.js");
+  const text = "Your landlord is Sample Homes LTD.\nPay Sample Homes LTD each week. Repairs by Fixit Ltd.";
+  assert.equal(otherAgent(text, "Example Support"), "Sample Homes LTD");
+  for (const a of ["Sample Homes", "My Sample Homes Limited", ""]) assert.equal(otherAgent(text, a), "", a);
+  assert.equal(otherAgent("Repairs by Fixit Ltd.", "Example Support"), "");
+});

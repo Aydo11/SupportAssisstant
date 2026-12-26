@@ -186,6 +186,16 @@ export function packFields(forms) {
 // What was typed once → one form's own details.
 export const packValues = (forms, code, typed) => Object.fromEntries(packFields(forms).filter((f) => f.codes.includes(code)).flatMap(({ id, x }) => [[x.key, typed?.[id]], [`${x.key}_d`, typed?.[`${id}_d`]]]));
 
+// The company printed on the blank as the managing agent, when it is not the one on this home's record. "" when it fits or none is printed.
+// shortcut: only a name ending Ltd or Limited that is printed twice or more counts, so a contractor named once is not mistaken for it.
+export function otherAgent(text, agent) {
+  if (!agent) return "";
+  const n = new Map(), bareCo = (x) => norm(x).replace(/ (ltd|limited)$/, "");
+  for (const m of String(text ?? "").matchAll(/\b((?:[A-Z][\w&'’]*[ \t]+){1,4})(?:LTD|Ltd|Limited|LIMITED)\b/g)) { const k = m[0].trim(); n.set(bareCo(k), { name: k, times: (n.get(bareCo(k))?.times ?? 0) + 1 }); }
+  for (const [k, x] of n) x.times = [...n].filter(([j]) => j === k || j.endsWith(` ${k}`)).reduce((s, [, y]) => s + (y.own ??= y.times), 0); // "Pay Sample Homes Ltd" names Sample Homes Ltd too
+  const top = [...n.values()].sort((a, b) => b.times - a.times)[0], a = bareCo(agent), b = top && bareCo(top.name);
+  return top?.times > 1 && ![...n.keys()].some((x) => x.includes(a) || a.includes(x)) ? top.name : "";
+}
 // ---------- The wording ----------
 export const linesOf = (text) => String(text ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
 const bare = (t) => norm(t).replace(/^(\d+|o) (?=[a-z])/, ""); // without a list number or a printed bullet

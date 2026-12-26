@@ -1,7 +1,7 @@
 // In the session: the rules for the screen used WITH the resident (liveview.js), shared by the page and the tests. Pure.
 // Everything here is built only from what the worker tapped or typed during the session: nothing is made up.
 import { TOPICS, topicOf } from "./guide.js";
-import { canWriteNote, dayWords, addDays, typedWords } from "./timeline.js";
+import { MAX_NEXT, canWriteNote, dayWords, addDays, typedWords } from "./timeline.js";
 import { strengthsQ, FELT, bareQuote } from "./voice.js";
 import { worryLines } from "./aicore.js";
 import { hasGap, withoutGaps } from "./phrases.js"; // words tapped with a gap still in them are not a fact yet
@@ -68,7 +68,7 @@ export function taskOut(t, live = {}, draft = {}) {
 // instead, so typed words are never lost. live: { agree, next }. Returns true when one was added.
 export function keepTypedStep(live) {
   const a = live.agree ?? {}, text = String(a.text ?? "").trim();
-  if (!text || hasGap(text) || (live.next ??= []).length >= 3) return false;
+  if (!text || hasGap(text) || (live.next ??= []).length >= MAX_NEXT) return false;
   live.next.push({ text, who: a.who ?? "", due: a.due ?? "", idea: a.idea || "", ...(a.size && { size: a.size }) });
   live.agree = {};
   return true;
@@ -175,6 +175,8 @@ const noNextLine = (live, first) => { const o = live.more?.agree; return (live.n
 // what the visit says now. A box the worker has changed is theirs. Boxes that belong together (a next step, who and when) go together.
 const FILLED = [["sum"], ["rdid"], ["outcome"], ["words", "wtrans"], ["well"], ["felt"], ["feltw"], ["presented"], [0, 1, 2].flatMap((i) => ["n", "w", "d", "i", "z"].map((k) => k + i))];
 const boxText = (x) => (Array.isArray(x) ? JSON.stringify(x) : String(x ?? "").trim());
+// "He sent the text himself", "Danny rang the GP": about them, so not something they said. "She rang me" could be theirs.
+export const aboutThem = (t, first = "") => new RegExp(`^(?:he|she${first ? `|${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}` : ""})\\b(?!['’]s\\s+(?:mum|dad))`, "i").test(String(t ?? "").trim()) && !/\b(?:I|I['’]\w+|me|my|mine|we|us|our)\b/i.test(t);
 export function writeUpFill(was, opts) {
   const auto = was.autoFill ?? {}, draft = { ...was }, cleared = [];
   for (const keys of FILLED) if (keys.some((k) => boxText(auto[k])) && keys.every((k) => boxText(was[k]) === boxText(auto[k]))) for (const k of keys) { if (k in was) cleared.push(k); delete draft[k]; }
@@ -205,8 +207,10 @@ function fillFrom(draft, { steps, live, first, me, mode = "In Person", risk = ""
   const q = quotesText(live.caps);
   if (q && !has("words")) { patch.words = q; const tr = live.caps.filter((c) => c.k === "quote" && c.tr).map((c) => c.tr).join(" "); if (tr) patch.wtrans = tr; }
   // No quote taken down: their exact words already given in an answer, about today, or about what's going well. Never asked for again.
-  else if (!q && !has("words")) { const said = [0, 1, 2, 3, 4, 5].map((i) => has(`q${i}`).match(/["“]([^"“”]{3,})["”]/)?.[1]).find(Boolean) ?? ([live.felt?.words, live.well].map((x) => String(x ?? "").trim()).find(Boolean) ?? ""); if (said) patch.words = said; }
-  if (String(live.well ?? "").trim() && !has("well")) patch.well = live.well.trim(); // what's going well, word for word
+  else if (!q && !has("words")) { const said = [0, 1, 2, 3, 4, 5].map((i) => has(`q${i}`).match(/["“]([^"“”]{3,})["”]/)?.[1]).find(Boolean) ?? ([live.felt?.words, live.well].map((x) => String(x ?? "").trim()).find((x) => x && !aboutThem(x, first)) ?? ""); if (said) patch.words = said; }
+  const well = String(live.well ?? "").trim(); // what's going well, word for word. Written about them ("He sent the text himself"): the worker's words, never shown as a quote
+  if (well && aboutThem(well, first)) { const l = `- Going well: ${well}`; if (!(patch.sum ?? has("sum")).includes(l)) patch.sum = [patch.sum ?? has("sum"), l].filter(Boolean).join("\n"); }
+  else if (well && !has("well")) patch.well = well;
   if (live.felt?.pick && !has("felt")) patch.felt = live.felt.pick; // how they felt it went: their view, beside How they seemed
   if (String(live.felt?.words ?? "").trim() && !has("feltw")) patch.feltw = live.felt.words.trim();
   // Start to Finish is only the visit length when it is 2 hours or less; longer (the screen left open), the length is the
@@ -224,14 +228,14 @@ function fillFrom(draft, { steps, live, first, me, mode = "In Person", risk = ""
   if (noNext) patch.liveSuggest.barriers.push(noNext);
   // Agreed on the session screen (taps or typing): the same boxes typing fills, with who, when and whose idea.
   // A box still holding the app's own suggestion (nSuggested) is not the worker's: a step agreed later replaces it.
-  const agreed = (live.next ?? []).filter((x) => String(x.text ?? "").trim()).slice(0, 3);
-  const typed = [0, 1, 2].some((i) => has(`n${i}`) && !(draft.nSuggested ?? []).includes(has(`n${i}`)));
+  const agreed = (live.next ?? []).filter((x) => String(x.text ?? "").trim()).slice(0, MAX_NEXT), rows = [...Array(MAX_NEXT).keys()];
+  const typed = rows.some((i) => has(`n${i}`) && !(draft.nSuggested ?? []).includes(has(`n${i}`)));
   if (agreed.length && !typed) {
-    [0, 1, 2].forEach((i) => { const x = agreed[i]; Object.assign(patch, { [`n${i}`]: x?.text.trim() ?? "", [`w${i}`]: x?.who ?? "", [`d${i}`]: x?.due ?? "", [`i${i}`]: x?.idea ?? "", [`z${i}`]: x?.size ?? "" }); });
+    rows.forEach((i) => { const x = agreed[i]; Object.assign(patch, { [`n${i}`]: x?.text.trim() ?? "", [`w${i}`]: x?.who ?? "", [`d${i}`]: x?.due ?? "", [`i${i}`]: x?.idea ?? "", [`z${i}`]: x?.size ?? "" }); });
     patch.nSuggested = [];
   }
   if ((live.seemed ?? []).length && !(draft.presented ?? []).length) patch.presented = [...live.seemed]; // how they seemed: the same ticks as the write-up
-  if (!agreed.length && !noNext && ![0, 1, 2].some((i) => has(`n${i}`))) {
+  if (!agreed.length && !noNext && !rows.some((i) => has(`n${i}`))) {
     const sug = patch.liveSuggest.next.slice(0, 3);
     sug.forEach((x, i) => { patch[`n${i}`] = x.text; patch[`w${i}`] = x.who; });
     if (sug.length) patch.nSuggested = sug.map((x) => String(x.text ?? "").trim());

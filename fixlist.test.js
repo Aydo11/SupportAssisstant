@@ -131,3 +131,16 @@ test("fix list and AI flags: progress the resident made is not flagged", async (
   assert.deepEqual(flags.map((f) => [f.type, f.quote]), [["wellbeing", "nothing much"], ["accuracy", "Alex seemed settled."]]);
   assert.ok(!gatherProblems(draft(), flags.map((f, n) => flag(`m${n}`, f.type, f.quote, f.reason)), "Alex").some((x) => /takeaways/.test(x.what)));
 });
+
+test("a worry already sent: the resident's 'no' answers join it and one answer covers them; another danger stays its own; a missing risk plan links to where it is written", () => {
+  const f = (id, text) => ({ id, noteId: "draft", status: "open", type: "safeguarding", reason: "Safeguarding word", text, line: text });
+  const sent = { id: "c", noteId: "concern", source: "concern", type: "safeguarding", status: "open", at: "2026-12-13T14:07:00.000Z", text: "go home" };
+  const d = { input: { date: "2026-12-13", safeguarding: "concern" }, note: { sections: [], rmsDetails: "" }, suggested: [], audit: { rag: "AMBER", total: 14, fixBeforeApproval: [], noPlan: ["Isolation"] } };
+  const flags = [f("a", "I do not think of hurting myself."), f("b", "He told me to go home and shoved me."), f("e", "No threats to harm."), f("g", "My cousin takes my bank card.")];
+  const worries = gatherProblems(d, [...flags, sent], "Yusuf").filter((x) => x.worry);
+  assert.equal(worries.length, 2);
+  assert.match(worries[0].what, /shoved me.*hurting myself.*No threats/s); // nothing hidden: every line is still shown
+  assert.equal(gatherProblems(d, flags, "Yusuf").filter((x) => x.worry).length, 4); // not sent yet: each one is asked
+  const plan = gatherProblems(d, [], "Yusuf").find((x) => x.key === "plan:Isolation");
+  assert.deepEqual([plan.act, plan.must], ["link", false]);
+});

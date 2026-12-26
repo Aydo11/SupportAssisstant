@@ -17,6 +17,9 @@ export const ADVICE = [
   { id: "domestic-abuse", serious: true, topic: "safety", words: /\b(domestic (?:abuse|violence)|hit (?:me|her|him)|(?:partner|boyfriend|girlfriend|husband|wife|ex) (?:hurt|hits?|threaten\w*|controls?)|abus(?:e|ed|ive|ing))\b/i,
     why: "Someone may be hurting them. They may not be safe where they live.",
     ask: "Find a time to talk alone. Ask: do you feel safe at home?", act: "Do not talk to the person who may be hurting them." },
+  { id: "hate", serious: true, topic: "safety", words: /\b(racis[mt]\w*|racial(?:ly)? abus\w*|homophobi\w*|transphobi\w*|islamophobi\w*|hate (?:crimes?|incidents?)|go back to (?:your|his|her|their) (?:own )?country|(?:told|shout\w* at|said to) (?:me|him|her|them)[,:]?\s*["'“‘]\s*go (?:back )?home)/i,
+    why: "Someone may be picking on them because of who they are. This is called a hate incident.",
+    ask: "Ask: are you safe right now? What would you like to happen?", act: "Write down the exact words that were used. Ask before you speak to the other person. It can be reported to the police." },
   { id: "cuckooing", serious: true, topic: "safety", words: new RegExp(`\\b(cuckoo\\w*|county lines|${HOME_TAKEN.source})\\b`, "i"),
     why: "Other people may be using their home. This is called cuckooing. It is a kind of exploitation.",
     ask: "Ask who comes to the flat, and if they feel they can say no.", act: "Look for signs: lots of visitors, new locks, things going missing." },
@@ -73,18 +76,20 @@ export function adviceFor(text, services = []) {
 // The first serious worry in a long text, looked at in parts, or null.
 export const seriousIn = (text, services = []) => (String(text ?? "").match(/[\s\S]{1,500}(\s|$)/g) ?? []).map((t) => adviceFor(t, services)).find((x) => x?.serious) ?? null;
 
+// The short card inside the worry form: what to ask or do now and who can help. The form itself tells the manager.
+export const helpHtml = (a) => (a ? `<div class="card soft"><div class="lv-lbl">Ask or do now</div><ul class="lv-adv-do">${a.todo.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${a.services.length ? `<div class="lv-lbl">Who can help</div><ul class="lv-adv-svc">${a.services.map(svcLi).join("")}</ul>` : ""}</div>` : "");
+const svcLi = (s) => `<li><b>${esc(s.name)}</b>${s.phone ? ` · <a href="${esc(tel(s.phone))}">${esc(s.phone)}</a>` : ""}${s.website ? ` · <a href="${esc(web(s.website))}" target="_blank" rel="noopener">Website</a>` : ""}</li>`;
 const tel = (p) => `tel:${String(p).replace(/[^\d+]/g, "")}`;
 const web = (w) => (/^https?:\/\//i.test(w) ? w : `https://${w}`);
 // The card. Words as well as colour: a red card says "Safeguarding" in its heading.
 export function adviceHtml(a) {
   if (!a) return "";
-  const svc = (s) => `<li><b>${esc(s.name)}</b>${s.phone ? ` · <a href="${esc(tel(s.phone))}">${esc(s.phone)}</a>` : ""}${s.website ? ` · <a href="${esc(web(s.website))}" target="_blank" rel="noopener">Website</a>` : ""}</li>`;
   return `<section class="lv-adv${a.serious ? " red" : ""}" aria-labelledby="lv-adv-h">
     <h2 id="lv-adv-h" class="lv-adv-h">${a.serious ? "Safeguarding: this may need action now" : "Advice"} <span class="lv-adv-you">A suggestion. You decide.</span></h2>
     <p><b>Why this matters:</b> ${esc(a.why)}</p>
     <div class="lv-lbl">Ask or do now</div><ul class="lv-adv-do">${a.todo.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
     ${a.steps ? `<p class="lv-adv-steps">${esc(a.steps)} If you are worried, tell your manager.</p>` : ""}
-    <div class="lv-lbl">Who can help</div>${a.services.length ? `<ul class="lv-adv-svc">${a.services.map(svc).join("")}</ul>` : '<p class="muted">Nothing for this in the Services directory yet. Ask your manager to add the local one.</p>'}
+    <div class="lv-lbl">Who can help</div>${a.services.length ? `<ul class="lv-adv-svc">${a.services.map(svcLi).join("")}</ul>` : '<p class="muted">Nothing for this in the Services directory yet. Ask your manager to add the local one.</p>'}
     <div class="lv-adv-row">${a.serious || a.id === "money-taken" ? '<button type="button" class="btn lv-adv-worry" data-adv="worry">Worried? Tell my manager</button>' : ""}
       <button type="button" class="btn ghost" data-adv="more">Ask for more</button><button type="button" class="btn quiet" data-adv="ok">Got it</button></div></section>`;
 }

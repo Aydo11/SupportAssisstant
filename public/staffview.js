@@ -50,7 +50,7 @@ async function list({ app, api, residents, toast }) {
     <div class="chips sf-sum"><span class="pill soft">${staff.length} staff</span>${over ? `<button type="button" class="pill RED" data-quick="over">${over} over their target</button>` : ""}${n("locked") ? `<button type="button" class="pill AMBER" data-quick="locked">${n("locked")} locked</button>` : ""}${n("none") ? `<button type="button" class="pill soft" data-quick="none">${n("none")} with no sign-in</button>` : ""}</div>
     ${unassigned.length ? `<details class="card warn"><summary><b>${unassigned.length} tenant${unassigned.length === 1 ? " has" : "s have"} no key worker on the staff list</b></summary>
       <div class="muted">Open a support worker or manager below, then use <b>Assign tenants</b> on their Tenants tab.</div><ul>${unassigned.slice(0, 30).map((r) => `<li><a href="#/residents/${esc(r.id)}">${esc(r.name)}</a> <span class="muted">${esc(r.worker ? `${r.worker}, not on the staff list` : "none")}</span></li>`).join("")}</ul></details>` : ""}
-    <form class="cl-tools sf-tools pp-tools tm-find" role="search" onsubmit="return false"><div class="cl-search">${icon("search", 18)}<label class="sr" for="sf-q">Search staff</label><input id="sf-q" type="search" placeholder="Search name, job title or username" autocomplete="off"></div>
+    <form class="cl-tools sf-tools pp-tools tm-find" role="search"><div class="cl-search">${icon("search", 18)}<label class="sr" for="sf-q">Search staff</label><input id="sf-q" type="search" placeholder="Search name, job title or username" autocomplete="off"></div>
       <div class="sf-filters">${sel("sf-role", "Role", [["", "All"], ...Object.entries(ROLE).filter(([k]) => staff.some((s) => s.role === k))])}
       ${teams.length ? sel("sf-team", "Team", [["", "All"], ...teams.map((t) => [t, `${t}'s team`])]) : ""}
       ${sel("sf-status", "Status", [["", "All"], ["active", "Active"], ["locked", "Locked"], ["none", "No sign-in"], ["disabled", "Turned off (left)"], ["over", "Over their target"]])}</div></form>
@@ -73,6 +73,7 @@ async function list({ app, api, residents, toast }) {
       ${groups.filter(([, l]) => l.length).map(([h, l]) => `<tbody><tr class="tm-g"><th colspan="5" scope="colgroup">${esc(h)}<span class="tm-n">${l.length}</span></th></tr>${l.map(row).join("")}</tbody>`).join("")}</table></div>`
       : `<div class="card empty"><div class="muted">Nobody matches. Try clearing a filter.</div></div>`;
   };
+  app.querySelector(".sf-tools").onsubmit = () => false;
   app.querySelectorAll(".sf-tools input, .sf-tools select").forEach((x) => (x.oninput = draw));
   app.querySelectorAll("[data-quick]").forEach((b) => (b.onclick = () => { $("#sf-status").value = b.dataset.quick; draw(); }));
   draw();

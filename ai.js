@@ -538,7 +538,7 @@ const mocks = {
   // Demo audit: talk only without proof; outcome score reads "What came out of it" (vague words score low).
   AUDIT: (ctx) => {
     const out = ctx.match(/"heading":"What came out of it","text":"((?:[^"\\]|\\.)*)"/)?.[1] ?? "", vague = !out || /NOT GIVEN|discuss|explain|encourag|could (help|improve)/i.test(out);
-    const proof = !/PROOF SAVED: none/.test(ctx), outcomeBased = vague ? 1 : proof ? 4 : 2;
+    const proof = !/PROOF SAVED: none/.test(ctx), outcomeBased = vague ? 1 : proof ? 3 : 2;
     const scores = { riskAssessed: proof ? 4 : 3, personCentred: proof ? 4 : 3, supportDelivered: 3, outcomeBased, honestRecords: proof ? 4 : 3 };
     const total = Object.values(scores).reduce((a, b) => a + b, 0);
     return { scores, total, rag: total >= 15 ? "GREEN" : total >= 10 ? "AMBER" : "RED",

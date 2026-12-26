@@ -214,8 +214,9 @@ test("Agree what's next: a typed step is kept when the worker taps the big Done 
   assert.deepEqual(L.agree, {});
   assert.equal(keepTypedStep(L), false); // nothing typed now: nothing added twice
   assert.deepEqual(taskOut({ kind: "agree" }, L), { s: "done" }); // a step agreed counts the card as done
-  const full = { next: [{ text: "a" }, { text: "b" }, { text: "c" }], agree: { text: "d" } };
-  assert.equal(keepTypedStep(full), false); // 3 is enough for one visit
+  const full = { next: ["a", "b", "c", "d"].map((text) => ({ text })), agree: { text: "e" } };
+  assert.equal(keepTypedStep(full), true); // Danny and Yusuf both needed a fourth
+  assert.equal(keepTypedStep({ ...full, agree: { text: "f" } }), false); // 5 is the most for one visit
 });
 
 test("what the taps and answers already say is not asked for again, and nothing is ticked for them", () => {
@@ -266,4 +267,13 @@ test("before signing: unfinished things are offered for next time, and someone i
   // Answered once: writing the note again never asks it again.
   const was = got.map((x) => ({ ...x, status: "removed" }));
   assert.ok(carryAsks(kit, { ...o, steps: [ring], was }).every((x) => x.status === "removed"));
+});
+
+test("words about them are never shown as their own words, and four agreed next steps all reach the write-up", async () => {
+  const { aboutThem } = await import("./public/live.js");
+  for (const t of ["He sent the text, rang 111 himself", "Danny rang the GP"]) assert.equal(aboutThem(t, "Danny"), true, t);
+  for (const t of ["Sent the text. That's the one.", "She rang me back", "They gave me my tablets", "Hearing from Ellie"]) assert.equal(aboutThem(t, "Danny"), false, t);
+  const got = writeUpFill({}, { steps: [], live: { out: {}, caps: [], well: "He sent the text himself", next: ["a", "b", "c", "d"].map((text) => ({ text, who: "Danny", due: "2026-12-29" })) }, first: "Danny" });
+  assert.deepEqual([got.well, got.words, got.n3, got.d3], [undefined, undefined, "d", "2026-12-29"]);
+  assert.match(got.sum, /Going well: He sent the text himself/);
 });

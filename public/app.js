@@ -4,7 +4,7 @@ import { actionState } from "/todo.js";
 import { battery, quarters } from "/plan.js";
 import { renderJourney, journeyScale, stopsFor } from "/journey.js";
 import { stepEvents } from "/outcomes.js";
-import { planOverdue, noteWordCount, WORD_KINDS, quarterScores, PRESENTED, MET_AT, overdueText, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, notSaid, notSaidLine, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone, bookedVisit, nextVisitDate } from "/timeline.js";
+import { MAX_NEXT, planOverdue, noteWordCount, WORD_KINDS, quarterScores, PRESENTED, MET_AT, overdueText, complianceChecklist, handoverLines, readyQuestions, ownWords, sessions, timeline, filterRows, alerts, openItems, workerStats, groupFor, OUTCOMES, canWriteNote, goalsOf, daysBetween, signProblem, agreedSteps, TIMING, signedLine, onTime, hoursMins, signClock, signedOnTime, writtenLabel, writtenDay, pastReminder, SESSION_RULES, wordCount, wordsNote, boxRule, sessionDateProblem, notSaid, notSaidLine, addDays, dayWords, roundTo5, prefTimes, calendarFlags, whenWords, endTime, sinceContact, notSeenForAWeek, contactCounts, contactLate, contactEvery, shortDate, moreQuestions, ASK_MAX, doneAlone, bookedVisit, nextVisitDate } from "/timeline.js";
 import { dateField, timeField, lengthField, wirePickers } from "/datepick.js";
 import { interpreterLine } from "/personal.js";
 import { CSV_COLUMNS } from "/exportlog.js";
@@ -1750,12 +1750,12 @@ async function session(id, step = "") {
       <div class="label" id="t-es">Which step was it?</div><div class="choices" role="group" aria-labelledby="t-es">${stepTitles.map((x) => choice("evstep", x, x)).join("")}</div>
       <label for="evwhat">What was it? A few words (optional)</label><input id="evwhat" maxlength="200" placeholder="e.g. The appointment letter on the table">
       <button type="button" class="btn ghost" id="ev-add">Add this one</button><div class="muted" id="ev-msg" role="status"></div></div></details>`)}
-  ${scr("next", "What happens next?", `<div class="ns-intro"><p>Agree 1 to 3 next steps with ${esc(first)} before you leave. Each one says <b>what</b> will happen, <b>who</b> does it and <b>by when</b>.</p>
+  ${scr("next", "What happens next?", `<div class="ns-intro"><p>Agree 1 to 3 next steps (5 at most) with ${esc(first)} before you leave. Each one says <b>what</b> will happen, <b>who</b> does it and <b>by when</b>.</p>
       <p class="muted">They show on Get ready next time, so whoever visits next can check they happened. Open ones carry forward until they're done or dropped with a reason.</p>
       <div class="ns-eg"><span class="pill GREEN">Clear</span> "${esc(first)} to book a GP appointment by Fri and bring the letter next visit."<br><span class="pill AMBER">Too vague</span> "Support with health."</div>
       <div class="muted">Ideas from what you typed are below: tap one to add it, then change who or when if you need to.</div></div>
     <div class="chips tap ns-ideas" id="ns-ideas" aria-live="polite"></div>
-    ${[0, 1, 2].map((i) => `<div class="ns-step" data-ns="${i}" hidden><div class="row between"><label class="ns-num" for="n${i}"><span aria-hidden="true">${i + 1}</span>Next step ${i + 1}</label><button type="button" class="btn ghost sm" data-ns-del="${i}">Remove</button></div>
+    ${NS.map((i) => `<div class="ns-step" data-ns="${i}" hidden><div class="row between"><label class="ns-num" for="n${i}"><span aria-hidden="true">${i + 1}</span>Next step ${i + 1}</label><button type="button" class="btn ghost sm" data-ns-del="${i}">Remove</button></div>
       <textarea id="n${i}" rows="2" placeholder="What will happen, and what will show it's done (e.g. a letter or screenshot)"></textarea>${elBtn(`n${i}`, "step", `Next step ${i + 1}`)}
       <div class="ns-grid"><div><div class="label" id="wl${i}">Who does it</div><div class="chips tap" role="group" aria-labelledby="wl${i}">${[[first, first], ["Me", me], ["Both", `${first} and ${me}`]].map(([l, val]) => `<button type="button" class="chip dp-chip" data-who="${i}" data-v="${esc(val)}" aria-pressed="false">${esc(l)}</button>`).join("")}<button type="button" class="chip dp-chip" data-who-other="${i}" aria-pressed="false">Someone else…</button></div>
       <input id="w${i}" aria-labelledby="wl${i}" placeholder="Name or agency, e.g. Job Centre"></div>
@@ -1889,7 +1889,7 @@ async function session(id, step = "") {
       $("#tm0").dispatchEvent(new Event("change", { bubbles: true })); } // time on the main risk = the whole length, until changed
     $("#end").value = v("#start") && v("#len") ? endTime(v("#start"), v("#len")) : "";
     const tl = $("#tell"), said = tl?.value.replace(/^How long: \d+ minutes?, \d\d:\d\d to \d\d:\d\d/m, `How long: ${v("#len")} minutes, ${v("#start")} to ${v("#end")}`); // the drafted recap keeps the times the worker sets here
-    if (v("#end") && said !== tl?.value) { tl.value = said; tl.dispatchEvent(new Event("input", { bubbles: true })); } $("#when-words").textContent = whenWords(v("#sdate") || sess.date, v("#start"), v("#len")); };
+    if (v("#end") && said !== tl?.value) { if (saved.told && saved.told.trim() === tl.value.trim()) saved.told = said.trim(); tl.value = said; tl.dispatchEvent(new Event("input", { bubbles: true })); } $("#when-words").textContent = whenWords(v("#sdate") || sess.date, v("#start"), v("#len")); };
   wirePickers(app, (id) => { if (id === "len") { saved.lenOk = true; saved.store(); } drawWhen(); }); // picking a length confirms it
   drawWhen();
   app.addEventListener("input", (e) => { if (/^q\d/.test(e.target.id)) drawQuotes(); }, { signal: app.pageOff?.signal });
@@ -1916,7 +1916,7 @@ async function session(id, step = "") {
     if (got.failed) { out.innerHTML = `<p class="recap-state">Try again. Your recap is saved.</p>${troubleHtml(got.error)}`; wireTrouble(out, { retry: () => $("#go").click(), box: app.querySelector("#tell") });
       out.querySelector("[data-typeit]")?.addEventListener("click", () => { saved.told = v("#tell").trim(); saved.store(); $("#wr-say").textContent = ""; drawLeft(); }); // the big button moves on to what is still needed, not back to the AI
       return false; }
-    const x = freeSteps({ ...got.x, answers: (got.x.answers ?? []).map((a) => ({ ...a, q: askedQs[a.q] })) }, [0, 1, 2].map((i) => [v(`#n${i}`), v(`#w${i}`), v(`#d${i}`)].filter(Boolean).join(" ")));
+    const x = freeSteps({ ...got.x, answers: (got.x.answers ?? []).map((a) => ({ ...a, q: askedQs[a.q] })) }, NS.map((i) => [v(`#n${i}`), v(`#w${i}`), v(`#d${i}`)].filter(Boolean).join(" ")));
     const n = fillFromTell(app, x, { onDone: () => { drawWhen(); drawLeft(); } });
     drawWhen(); // the end time from the start and length, so it is never left [NOT GIVEN]
     saved.told = got.read; saved.store(); // only the version that was read is marked as read
@@ -1960,7 +1960,7 @@ async function session(id, step = "") {
   function gather() {
     const len = +v("#len") || 0;
     const followUps = carried.map((x, i) => ({ text: x.text, from: x.from, status: saved[`fu-s${i}`] || "open", cameOf: saved[`fu-c${i}`] || "", reason: saved[`fu-s${i}`] === "dropped" ? saved[`fu-r${i}`] || "" : "" }));
-    const nextSteps = [0, 1, 2].map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`), idea: ideaOf(ticked(`i${i}`)[0]), ...(sizeOf(ticked(`z${i}`)[0]) && { size: sizeOf(ticked(`z${i}`)[0]) }), ...(saved.actAsk?.[v(`#n${i}`)] && { ask: saved.actAsk[v(`#n${i}`)] }) })).filter((x) => x.text || x.who);
+    const nextSteps = NS.map((i) => ({ text: v(`#n${i}`), due: v(`#d${i}`), who: v(`#w${i}`), idea: ideaOf(ticked(`i${i}`)[0]), ...(sizeOf(ticked(`z${i}`)[0]) && { size: sizeOf(ticked(`z${i}`)[0]) }), ...(saved.actAsk?.[v(`#n${i}`)] && { ask: saved.actAsk[v(`#n${i}`)] }) })).filter((x) => x.text || x.who);
     return { id, answers: qs.map((q, i) => ({ q: q.text, a: v(`#q${i}`), ...(notAsked(i) && { s: notAsked(i) }) })), words: wkind() === "none" ? ticked("wnone")[0] ?? "" : v("#words"), wordsKind: wkind() === "own" ? "own" : "quote", wordsTranslation: wkind() === "quote" ? v("#wtrans") : "", summary: v("#sum"), how: ticked("how")[0] || "In Person", supportType: ticked("stype")[0] || "Support", prompts: Object.fromEntries(RMS_PROMPTS.map(([k]) => [k, v(`#rp-${k}`)])), duration: len ? `${len} minutes${v("#start") ? ` (${v("#start")} to ${v("#end")})` : ""}` : "", date: v("#sdate"), worker: v("#who"),
       proof: v("#proof"), proofFiles: (saved.proofFiles ?? []).map((f) => f.file), proofNames: (saved.proofFiles ?? []).map((f) => f.name), proofAbout: (saved.proofFiles ?? []).map((f) => ({ file: f.file, shows: f.shows, step: f.step })), evidence: evList(),
       title: v("#title"), risks: ticked("risk"), goals: ticked("goal"), goalNone: !!ticked("goalnone").length && !ticked("goal").length, goal: ticked("risk")[0] || "", start: v("#start"), end: v("#end"), location: placeText(v("#loc"), v("#loc2"), first), interpreter: v("#interp"), present: v("#present"), presented: ticked("presented"), presentedNote: v("#pnote"), home: v("#home"),
@@ -2028,7 +2028,7 @@ async function session(id, step = "") {
     seem: () => [ticked("presented").join(", "), v("#home"), feltLine(first, { pick: ticked("felt")[0], words: v("#feltw") })].filter(Boolean).join(" · "),
     safe: () => ({ none: "No worries", concern: `Worry: ${v("#sgnote") || "say what it is"}` })[ticked("sg")[0]] ?? "",
     proof: () => [...(saved.proofFiles ?? []).map((f) => f.name), ...(saved.proofQueued ?? []).map((f) => f.name), v("#proof"), ...evList().map((x) => evidLine(first, x))].filter(Boolean).join(", ") || (saved.noProof ? "No proof today: talk only" : ""),
-    next: () => [0, 1, 2].map((i) => v(`#n${i}`)).filter(Boolean).join("; "),
+    next: () => NS.map((i) => v(`#n${i}`)).filter(Boolean).join("; "),
     check: () => [$("#visit-sum").textContent, ticked("risk").join(", ")].filter(Boolean).join(" · "),
   };
   // "What's still needed": only what is missing, each a question answered right there (taps or a box that writes into its part).
@@ -2172,7 +2172,7 @@ async function session(id, step = "") {
   };
   // Next step: 2-3 ideas from what was typed (STEPS), one tap each; who and when come filled in.
   let ideas = null;
-  const row = (i) => $(`[data-ns="${i}"]`), freeRow = () => [0, 1, 2].find((i) => row(i).hidden);
+  const row = (i) => $(`[data-ns="${i}"]`), freeRow = () => NS.find((i) => row(i).hidden);
   const fire = (el) => { el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); };
   // The name box only shows for "Someone else…" (or a name that isn't one of the chips), so the chosen person isn't shown twice.
   const drawWho = (i) => {
@@ -2184,13 +2184,13 @@ async function session(id, step = "") {
   };
   const addStep = (x = {}) => {
     const i = freeRow();
-    if (i === undefined) return $("#ns-ideas").insertAdjacentHTML("beforeend", `<div class="muted">Three steps is the most: remove one first.</div>`);
+    if (i === undefined) return $("#ns-ideas").insertAdjacentHTML("beforeend", `<div class="muted">${MAX_NEXT} steps is the most: remove one first.</div>`);
     for (const [f, val] of [["n", x.text], ["w", x.who], ["d", x.due]]) if (val) { $(`#${f}${i}`).value = val; fire($(`#${f}${i}`)); }
     row(i).hidden = false; drawWho(i);
     if (!x.text) $(`#n${i}`).focus();
   };
   const drawIdeas = (msg = "") => {
-    const used = [0, 1, 2].map((i) => v(`#n${i}`)), all = [...(ideas ?? []), ...fromLive.next];
+    const used = NS.map((i) => v(`#n${i}`)), all = [...(ideas ?? []), ...fromLive.next];
     const { list, fold } = pickIdeas(ideas ?? [], fromLive.next, used, used.filter(Boolean).length); // today's typing first, at most 3
     const chips = list.map((x) => `<button type="button" class="chip ns-idea" data-idea="${esc(x.text)}"><span>+ ${esc(x.text)}<span class="muted ns-meta">${esc(x.who || "who?")} · ${x.due ? esc(dayWords(x.due).replace(/ \d{4}$/, "")) : "when?"}</span></span></button>`).join("");
     $("#ns-ideas").innerHTML = `${fold && list.length ? `<details class="ns-more"><summary>More ideas (${list.length})</summary><div class="chips tap">${chips}</div></details>` : chips}
@@ -2203,7 +2203,7 @@ async function session(id, step = "") {
     $("#ns-ideas").innerHTML = `<span class="muted">Finding next steps in what you typed…</span>`;
     try { ideas = (await api("/api/suggest-steps", { id, summary: b.summary, outcome: b.outcome, words: b.words, wordsKind: b.wordsKind, answers: b.answers.map((a) => a.a), worker: b.worker })).steps; drawIdeas(ideas.length ? "" : "No next step found in what you typed. Write your own."); } catch (err) { drawIdeas(err.message); }
   };
-  [0, 1, 2].forEach((i) => {
+  NS.forEach((i) => {
     row(i).hidden = !v(`#n${i}`) && !v(`#w${i}`); // a step restored from the draft shows
     drawWho(i);
     $(`#w${i}`).addEventListener("input", () => drawWho(i));
@@ -2349,7 +2349,7 @@ const stageHeadHtml = (key, ctx) => { const gd = stageGuide(key, ctx);
 const wireDemos = (root) => root.querySelectorAll("[data-demo]").forEach((b) => (b.onclick = () => openDemo(b.dataset.demo, { opener: b })));
 
 // ---------- Check and sign: the bottom of the Write up and sign page, once the full note is written ----------
-const NO_GOAL = "None of these today";
+const NO_GOAL = "None of these today", NS = [...Array(MAX_NEXT).keys()]; // the next step rows on the write-up
 // Under the note on Check and sign: their exact words and the proof, so all three are confirmed in one place. Folded on a phone.
 function reviewCard(r, d) {
   const i = d.input, fn = first(r), files = (i.proofFiles ?? []).map((file, k) => r.proofs.find((p) => p.file === file) ?? { file, name: i.proofNames?.[k] ?? "Proof" }), waiting = (live[r.id]?.proofQueued ?? []).map((f) => f.name);
@@ -2383,7 +2383,7 @@ async function signPart(id) {
     ${lang ? `<button type="button" class="btn ghost sm" id="rb-lang">Also in ${esc(lang)}</button><div id="rb-other" dir="auto"></div>` : ""}
     <div class="choices big-choices" role="group" aria-label="${esc(fn)}'s answer">${choice("rb", "ok", "That's right", rb.ok)}${choice("rb", "change", "Change this…", !!rb.change)}</div>
     <div id="rb-more"${rb.change || rb.asking ? "" : " hidden"}><label for="rb-change">What does ${esc(fn)} want changed? In their words</label><textarea id="rb-change" rows="2">${esc(rb.change ?? "")}</textarea>
-      <label class="check"><input type="checkbox" id="rb-fixed"${rb.fixed ? " checked" : ""}><span>I've changed the note (in the parts above, then written it again)</span></label></div></div>` : "";
+      <label class="check"><input type="checkbox" id="rb-fixed"${rb.fixed ? " checked" : ""}><span>I've changed the note (in the parts above, then written it again)</span></label><button type="button" class="btn quiet" id="rb-none">Nothing to change</button></div></div>` : "";
   host.innerHTML = `<section class="stack sign-part"><div class="stack" data-stage-part="check"${app.dataset.stage && app.dataset.stage !== "check" ? " hidden" : ""}><h2 tabindex="-1">Check the note</h2>
   ${note.safeguardingFlag ? `<div class="alert" role="alert">Safeguarding: ${esc(note.safeguardingMessage)}</div>` : ""}
   <div class="muted">Session on ${esc(nice(r.session.date))} · ${after ? `<b class="warn-text">${writtenLabel(after)}</b>` : "Written on the day"}</div>
@@ -2470,6 +2470,7 @@ async function signPart(id) {
     rbSave(); }));
   host.querySelector("#rb-change")?.addEventListener("input", (e) => { rb = { ...rb, change: e.target.value.trim() }; rbSave(); });
   host.querySelector("#rb-fixed")?.addEventListener("change", (e) => { rb = { ...rb, fixed: e.target.checked }; rbSave(); });
+  host.querySelector("#rb-none")?.addEventListener("click", () => { rb = {}; host.querySelectorAll('[name="rb"]').forEach((x) => (x.checked = false)); host.querySelector("#rb-change").value = ""; host.querySelector("#rb-fixed").checked = false; host.querySelector("#rb-more").hidden = true; rbSave(); }); // Change this… tapped by mistake
   host.querySelector("#rb-lang")?.addEventListener("click", async (e) => {
     const out = host.querySelector("#rb-other"); e.target.disabled = true; aiWorking(out, [`Putting it in ${lang}…`, "Keeping the meaning the same…"], { compact: true });
     try { const h = await api("/api/handout", { id, language: lang, readBack: rbLines.map((l) => `${l.label}: ${l.text}`) });
@@ -2550,7 +2551,7 @@ async function dashboard() {
     return `<li class="ov-p">${avatar(r)}<div class="txt"><div class="ov-pwho"><b>${esc(r.name)}</b> <span class="muted">· ${[r.id ? esc(r.worker || "No key worker") : "Staff action plan", [r.room?.split(",")[0], r.property].filter(Boolean).map(esc).join(", ")].filter(Boolean).join(" · ")}${r.workerOffList ? ' <span class="tag">not on staff list</span>' : ""}</span></div>
       ${g.slice(0, NEEDS_EACH).map(line).join("")}${more.length ? `<a class="ov-extra" href="${more[0].href}">${more.length} more ${more.length === 1 ? `thing for ${esc(r.name.split(" ")[0])}: ${esc(more[0].kind.toLowerCase())}, ${esc(more[0].text)}` : `things for ${esc(r.name.split(" ")[0])}`}</a>` : ""}</div>
       <a class="btn ${noKw ? "" : "ghost "}ov-open" href="${g[0].href}"${noKw ? "" : ` aria-label="Open ${esc(r.name)}"`}>${noKw ? "Choose a key worker" : "Open"}</a></li>`; };
-  const needs = lead ? `<section class="card needs-now" aria-labelledby="nn-h"><div class="row between"><h2 id="nn-h">Needs you now</h2>${items.length ? `<span class="pill soft td-st">${people(groups.length)} · ${things(items.length)}</span>` : ""}</div>
+  const needs = lead ? `<section class="card needs-now" aria-labelledby="nn-h"><div class="row between"><h2 id="nn-h">Needs you now</h2>${items.length ? `<span class="pill soft td-st">${people(groups.length)} · ${late.length} urgent or late, ${items.length} in all</span>` : ""}</div>
     <div class="muted">Grouped by person, most urgent first. Up to ${NEEDS_EACH} things each.</div>
     ${groups.length ? `<ul class="ov-people">${groups.slice(0, NEEDS_PEOPLE).map(person).join("")}</ul>` : !residents.length && !d.residents ? firstSteps(role) : `<div class="banner GREEN">No one needs attention. Nice work ✓</div>`}
     ${hidden.length ? `<button type="button" class="btn quiet ov-more" data-open-fold="dash-oversight">Show ${people(hidden.length).replace(/ (person|people)$/, " more $1")} (${things(hidden.flat().length)})</button>` : ""}</section>` : "";

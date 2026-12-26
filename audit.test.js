@@ -230,3 +230,10 @@ test("Audits list: says why an audit is RED, and the top reason for AMBER", asyn
   assert.match(auditReason({ rag: "RED", total: 8, autoRed: [], scores }), /^Score under 10/);
   assert.equal(auditReason({ rag: "GREEN", total: 17, autoRed: [] }), "");
 });
+
+test("a note can't be GREEN while a risk scored 5 or more has no plan, and it says which", () => {
+  const ai = { scores: { riskAssessed: 4, personCentred: 4, supportDelivered: 4, outcomeBased: 4, honestRecords: 4 }, fixBeforeApproval: [] }, say = 'Rang the GP. Booked a visit. Sorted the letter. "Better now."', facts = { words: "Better now.", proof: "letter.jpg", steps: [{ text: "x" }] };
+  const none = scoreNote(ai, say, { ...facts, risks: [{ name: "Mental health", score: 8, plan: null }, { name: "Money", score: 4 }] });
+  assert.deepEqual([none.scores.riskAssessed, none.total, none.rag, none.noPlan], [2, 18, "AMBER", ["Mental health"]]);
+  assert.equal(scoreNote(ai, say, { ...facts, risks: [{ name: "Mental health", score: 8, plan: "2026-12-01" }] }).rag, "GREEN");
+});

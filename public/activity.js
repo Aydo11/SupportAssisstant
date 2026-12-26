@@ -8,6 +8,7 @@
 // Cards, read-back, worker review, write-up and next week's carry-over all come for free.
 import { MORE_FLOWS } from "./flows/index.js";
 import { artFor } from "./art.js";
+import { MAX_NEXT } from "./timeline.js";
 
 // ---------- The flows ----------
 import { PRACTICE } from "./flows/practice.js";
@@ -366,21 +367,21 @@ export function followUpAsk(act = {}, first = "") {
   if (did || apply) return `${[did, apply && (did ? `and ${apply}` : apply[0].toUpperCase() + apply.slice(1))].filter(Boolean).join(", ")}?`;
   return open.length ? `Last time we agreed next steps on ${(FLOWS[open[0].flow]?.title ?? "this").toLowerCase()}. How have they gone?` : "";
 }
-// Open, confirmed cards as next steps (who, when, whose idea), for the session's "Agree what's next" list. Max 3 there.
+// Open, confirmed cards as next steps (who, when, whose idea), for the session's "Agree what's next" list.
 export function carryNext(act = {}, { first = "They", me = "" } = {}) {
   const ask = followUpAsk(act, first);
   return (act.cards ?? []).filter((c) => c.confirmed && isOpen(c))
     .sort((a, b) => (a.due || "9").localeCompare(b.due || "9"))
     .map((c) => ({ text: c.text, who: name(c.owner, first, me), due: c.due || "", idea: "together", ...(ask && { ask }) }));
 }
-// Put them on the session's next steps (L.next, the same list Agree what's next fills), no doubles, 3 at most.
+// Put them on the session's next steps (L.next, the same list Agree what's next fills), no doubles, MAX_NEXT at most.
 // saved.actAsk keeps the follow-up question per step text, so the write-up can send it with the step (app.js gather).
 export function intoNext(L, saved, act, who) {
   const add = carryNext(act, who), have = new Set((L.next ??= []).map((x) => String(x.text).trim().toLowerCase()));
   let left = 0;
   for (const x of add) {
     if (have.has(x.text.toLowerCase())) continue;
-    if (L.next.length >= 3) { left++; continue; }
+    if (L.next.length >= MAX_NEXT) { left++; continue; }
     L.next.push({ text: x.text, who: x.who, due: x.due, idea: x.idea });
     have.add(x.text.toLowerCase());
   }

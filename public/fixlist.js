@@ -1,7 +1,7 @@
 // "What needs fixing" on Check and sign: every problem with the draft note in one list, most important first, in plain words.
 // Each has one button: Fix with AI (before/after, Accept / Edit / Skip), Add it (the worker gives the fact), or Accept / Remove
 // for a suggested next step. On the page: the question and the buttons; why, and an example, open on a tap (say: always shown). Nothing is saved without the worker's OK; AI changes go through the same checks as Ask AI.
-import { complianceChecklist, agreedSteps, signProblem, draftBlanks, dayWords } from "./timeline.js";
+import { complianceChecklist, agreedSteps, signProblem, draftBlanks, dayWords, bankHoliday } from "./timeline.js";
 import { aiWorking, aiTrouble } from "./working.js";
 import { adviceFor } from "./advice.js";
 
@@ -21,6 +21,7 @@ const CARRY = {
   check: (x, name) => ({ what: `Check on ${name} soon?`, why: `${x.why || "There was a worry today"}.`, fix: "" }),
 };
 
+const DENIES = /\b(?:do not|don['’]?t|does not|doesn['’]?t|never|not|wouldn['’]?t|would not|no)\b(?:\s+\w+){0,4}?\s+(?:hurt|harm|kill|threat)\w*/i;
 // The list, most important first. rank 0-1 must be done before signing; the rest make the note stronger.
 export function gatherProblems(d, flags = [], name = "the resident") {
   const i = d.input ?? {}, out = [], add = (rank, x) => out.push({ rank, must: rank <= 1, ...x });
@@ -40,8 +41,10 @@ export function gatherProblems(d, flags = [], name = "the resident") {
   // worry however often the note says it: one answer, with every line shown. Any other danger (someone hurting them) stays its own.
   const life = (f) => f.type === "safeguarding" && adviceFor(f.line || f.text)?.id === "self-harm";
   const low = (x) => String(x ?? "").toLowerCase(), hit = (g, f) => { const a = low(g.line || g.text || g.id), b = low(f.line || f.text || f.id); return a === b || (life(g) && life(f)) || (!f.line && !!f.text && !!g.line && (a.includes(b) || b.includes(a))); };
-  for (const f of [...sgFlags].sort((a, b) => !!b.line - !!a.line)) { const g = byText.find((x) => hit(x[0], f)); if (g) g.push(f); else byText.push([f]); }
-  const also = ([f, ...rest]) => { const own = low(f.line || f.text), x = [...new Set(rest.filter(life).map((m) => m.line || m.text))].filter((s) => !own.includes(low(s))); return x.length ? ` Also in the note: ${x.map((s) => `"${short(s, 100)}"`).join(", ")}.` : ""; };
+  // Already sent to the manager today: "No threats", "I don't think of hurting myself" were answers to the worker's own safety questions. They show with the worry and one answer covers them.
+  const denies = (f) => !!sent && DENIES.test(f.line || f.text || "");
+  for (const f of [...sgFlags].sort((a, b) => denies(a) - denies(b) || !!b.line - !!a.line)) { const g = byText.find((x) => hit(x[0], f)) ?? (denies(f) ? byText[0] : null); if (g) g.push(f); else byText.push([f]); }
+  const also = ([f, ...rest]) => { const own = low(f.line || f.text), x = [...new Set(rest.filter((m) => life(m) || denies(m)).map((m) => m.line || m.text))].filter((s) => !own.includes(low(s))); return x.length ? ` Also in the note: ${x.map((s) => `"${short(s, 100)}"`).join(", ")}.` : ""; };
   for (const [f, ...more] of byText) { const worry = [f, ...more].some((m) => m.type === "safeguarding");
     add(0, { ...flagItem(f), ...(more.length && { members: [f, ...more].map((m) => ({ flagId: m.id })) }), act: "ask", answer: "safeguarding", kind: "", fix: "",
     what: f.text ? `"${short(f.line || f.text, 160)}"${also([f, ...more])}` : f.reason,
@@ -74,6 +77,7 @@ export function gatherProblems(d, flags = [], name = "the resident") {
     if (!/same as an earlier note/i.test(f) && ((noProof && /proof/i.test(f)) || (vague && /came out of it|result/i.test(f)))) continue; // already in the list in plain words (a copied sentence never is, whatever it says)
     add(red ? 1 : 4, { key: `audit:${f}`, act: "ai", what: f, why: red ? "The note check scored this RED: it can't be signed until it's fixed." : "From the note check: this makes the note stronger.", fix: "", instruction: f });
   }
+  for (const k of d.audit?.noPlan ?? []) add(2, { key: `plan:${k}`, act: "link", what: `No plan for ${k}`, say: "It is scored 5 or more, so it needs a plan. You can sign first.", why: "The note check can't score higher than AMBER until every high risk has a plan." });
   if ("safeguarding" in i) for (const x of complianceChecklist(i, agreedSteps(d))) if (!x.ok && !x.required && !["proof", "next", "result"].includes(x.key)) add(4, { key: `gap:${x.key}`, act: "add", step: x.step, what: `Missing: ${x.label.toLowerCase()}`, why: x.ask });
   for (const f of open.filter((f) => f.type === "tip")) add(5, flagItem(f));
   return out.sort((a, b) => a.rank - b.rank);
@@ -121,6 +125,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
       ${x.must ? `<div class="muted">The whole note is written again, so earlier AI fixes may need doing again.</div>` : ""}<div class="row"><button type="button" class="btn" data-extra>${x.must ? "Add and rewrite the note" : "Add it"}</button></div></details>`; };
   const action = (x) => {
     if (x.act === "ai") return `<div class="row"><button type="button" class="btn" data-ai>Fix with AI</button>${x.flagId ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
+    if (x.act === "link") return `<a class="btn ghost" href="#/residents/${r.id}/actions">Write a plan</a>`;
     if (x.act === "add") return `<a class="btn" href="#/session/${r.id}/${x.step === "check" ? "visit" : x.step}">Add it</a>`; // "check" is now the Check the note stage
     if (x.act === "ask") return `<label for="ans-${esc(x.key)}">${x.ask.split(/(?<=\?) /).map(esc).join("<br>")}</label><textarea id="ans-${esc(x.key)}" rows="2" placeholder="In your own words"></textarea>
       <div class="row">${x.worry ? `<button type="button" class="btn" data-answer="concern">I've told someone</button>${x.only ? "" : `<button type="button" class="btn ghost" data-answer="none">Not a concern</button>`}` : `<button type="button" class="btn" data-answer>Add it</button>`}${x.sent ? `<button type="button" class="btn ghost" data-sent>Sent in the app at ${esc(ukHm(x.sent.at))}</button>` : ""}${x.upload ? `<a class="btn ghost" href="#/session/${r.id}/${x.upload}">Upload a photo</a>` : ""}${x.flagId && x.answer !== "safeguarding" ? `<button type="button" class="btn ghost" data-resolve>Not needed</button>` : ""}</div>`;
@@ -130,7 +135,7 @@ export function fixList(host, { r, d, flags, post, esc, diff, reload }) {
       <div><label for="sg-w${x.i}">Who does it</label><input id="sg-w${x.i}" value="${esc(s.who)}" placeholder="e.g. ${esc(r.name.split(" ")[0])}, or your name"></div></div>
       ${s.prompt === "unfinished" ? "" : `<div class="muted">Because: "${esc(s.basis)}"</div>`}`, buttons = `<div class="row"><button type="button" class="btn" data-sg="accept">Add it</button><button type="button" class="btn ghost" data-sg="remove">Not needed</button></div>`;
     // What, when and who on one line, two buttons, and the boxes only if something needs changing (or nobody is named yet).
-    return s.who && s.due ? `<div class="fix-line"><b>${esc(s.prompt === "check" ? "Ring or visit" : s.prompt ? s.basis : s.text)}</b> · ${esc(dayWords(s.due).replace(/ \d{4}$/, ""))}${!s.prompt && s.dateSuggested ? ' <b class="warn-text">(check the date)</b>' : ""} · ${esc(s.who)}</div>${buttons}<details class="fix-add"><summary>Change</summary>${boxes}</details>` : `${boxes}${buttons}`;
+    return s.who && s.due ? `<div class="fix-line"><b>${esc(s.prompt === "check" ? "Ring or visit" : s.prompt ? s.basis : s.text)}</b> · ${esc(dayWords(s.due).replace(/ \d{4}$/, ""))}${bankHoliday(s.due) ? ` <b class="warn-text">(${esc(bankHoliday(s.due))}: is anyone in?)</b>` : ""}${!s.prompt && s.dateSuggested ? ' <b class="warn-text">(check the date)</b>' : ""} · ${esc(s.who)}</div>${buttons}<details class="fix-add"><summary>Change</summary>${boxes}</details>` : `${boxes}${buttons}`;
   };
   // Fix all sits with the items it fixes: at the top when one of them blocks signing, else with the optional ones.
   const aiMust = ai.some((x) => x.must), allAi = `${ai.length > 1 ? `<button type="button" class="btn" id="fix-all">Fix all with AI (${ai.length})</button><div class="muted">It never adds facts. You check each change.</div>` : ""}<div id="fix-review" aria-live="polite"></div>`;

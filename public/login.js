@@ -206,7 +206,7 @@ export function passwordPage(app, { first = false, step, done } = {}) {
       await send("/api/password", { current: v("pw-now"), next: v("pw-new") });
       done ? done() : location.reload();
     }, step);
-  if (!first) document.querySelector(".login-card").insertAdjacentHTML("beforeend", `<a class="btn ghost" href="#/settings" onclick="location.reload()">Cancel</a>`);
+  if (!first) document.querySelector(".login-card").insertAdjacentHTML("beforeend", `<a class="btn ghost" href="#/settings" id="lg-cancel">Cancel</a>`), document.querySelector("#lg-cancel").addEventListener("click", () => location.reload());
 }
 
 export const signOut = async () => { await fetch("/api/logout", { method: "POST" }); location.replace("#/"); location.reload(); };

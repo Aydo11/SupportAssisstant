@@ -5,7 +5,7 @@ import { openViewer, loadPdfjs } from "/viewer.js";
 import { drawForm } from "/pagefill.js";
 import { makePdf } from "/pdfwrite.js";
 import { makeZip } from "/zipwrite.js";
-import { WHEN, packFields, specsFor, fieldsOf, parseWording, fillWording, formProblem, isHead, showValue, wantsMore, NO_WORDING, YN_ROW } from "/provforms.js";
+import { WHEN, otherAgent, packFields, specsFor, fieldsOf, parseWording, fillWording, formProblem, isHead, showValue, wantsMore, NO_WORDING, YN_ROW } from "/provforms.js";
 import { openAgree } from "/agreeview.js";
 import { worryCard } from "/worrycard.js";
 import { ukUtterance } from "/stt.js";
@@ -123,7 +123,7 @@ export async function provFormPage(app, { api, r, code, toast, head, signal, man
   const back = `<a class="back" href="${files}">Back to ${esc(first)}'s files</a>`;
   app.innerHTML = `<div class="rc-page pf-page" data-no-boxai>${back}${head(`${esc(r.name)} · ${WHEN[spec.when]}`, esc(spec.title), { lede: `${esc(F.setName || "Provider")} form ${esc(spec.code)}` })}
     ${F.blank ? `<div class="pf-tools">${blankBtns(F.set, spec.code, spec.title)}</div>` : ""}
-    ${why ? `<div class="card" role="note"><b>${esc(why)}</b></div>` : ""}${can && !real ? `<div class="card" role="note">Pathway can't fill in ${esc(F.setName || "the provider")}'s own page for this form yet, because its positions have not been checked. The PDF will have the same wording in Pathway's own layout.</div>` : ""}${old}
+    ${((x) => x && `<div class="card warn" role="note"><b>This form is printed with "${esc(x)}".</b> This home's managing agent is ${esc(F.agent)}. Check with your manager before anyone signs.</div>`)(otherAgent(text, F.agent))}${why ? `<div class="card" role="note"><b>${esc(why)}</b></div>` : ""}${can && !real ? `<div class="card" role="note">Pathway can't fill in ${esc(F.setName || "the provider")}'s own page for this form yet, because its positions have not been checked. The PDF will have the same wording in Pathway's own layout.</div>` : ""}${old}
     ${can ? `
     ${letter ? `<div class="card pf-stop"><h2>First, check if something is wrong</h2><p>Is ${esc(first)} safe and well? Think about their health, any safeguarding worry, and if they need help to read, travel or hear. A phone call or a visit may be better than a letter.</p><p>This only makes the letter and files it. You decide if you give it to them. Nothing is sent.</p><a class="btn ghost" href="#/welfare/${encodeURIComponent(r.id)}">Do a welfare check</a></div>
       ${spec.missed ? `<div class="card">${step(++n, spec.missed === 1 ? "Which missed visit?" : `Which ${spec.missed === 2 ? "two" : "three"} missed visits?`)}<div class="muted">From the record. Only missed visits already on file are here.</div>${Array.from({ length: spec.missed }, (_, i) => `<div class="pf-f"><label for="pf-m${i}">${spec.missed === 1 ? "Missed visit" : `${NTH[i]} missed visit`}</label><select id="pf-m${i}" data-m="${i}">${F.missed.map((m) => `<option value="${esc(m.id)}"${m.id === D.missed[i] ? " selected" : ""}>${esc(nice(m.date))}: ${esc(m.why)}</option>`).join("")}</select></div>`).join("")}</div>` : ""}` : ""}

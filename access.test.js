@@ -310,3 +310,12 @@ test("server: staff profiles: own for everyone, team for managers; only admins r
   const hist = (await call("alex.reid", "/api/staff/profile?name=Casey%20Leaver")).json.history.map((e) => e.op ?? e.kind);
   assert.deepEqual(hist.slice(0, 4), ["assign", "disable", "reset", "assign"]); // moved from Casey after they left
 });
+
+test("server: a housing provider sees figures for its own homes only, and a page can only run Pathway's own scripts", async () => {
+  const all = (await call("alex.reid", "/api/rsl")).json, own = (await call("rhona.price", "/api/rsl")).json;
+  assert.ok(all.providers.length > 1 && own.propertyCount < all.propertyCount, `${own.propertyCount} of ${all.propertyCount}`);
+  assert.deepEqual(own.providers, ["Dawson"]);
+  assert.equal((await call("alex.reid", "/api/rsl")).json.propertyCount, all.propertyCount); // one person's figures are never served to the other
+  const rules = (await fetch(`${base}/`)).headers.get("content-security-policy");
+  assert.match(rules, /script-src 'self' 'wasm-unsafe-eval' blob: 'sha256-/); assert.doesNotMatch(rules.match(/script-src[^;]*/)[0], /unsafe-inline/);
+});

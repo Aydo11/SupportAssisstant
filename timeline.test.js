@@ -363,3 +363,9 @@ test("the full note counts real words only: no headings, dates or times", async 
   assert.equal(noteWordCount("Need and goal: Money, score 7.\nWhat came out of it: She may call on 16/12/2026."), 7, "Money, score 7. She may call on");
   assert.equal(noteWordCount("We did 2 forms and she will march to the bank."), 11, "plain numbers and words that look like months still count");
 });
+
+test("bank holidays in England, with the days off for ones that fall on a weekend", async () => {
+  const { bankHoliday } = await import("./public/timeline.js");
+  for (const d of ["2026-04-03", "2026-04-06", "2026-05-04", "2026-05-25", "2026-08-31", "2026-12-25", "2026-12-28", "2027-03-29", "2027-12-27", "2027-12-28", "2028-01-03"]) assert.ok(bankHoliday(d), d);
+  for (const d of ["2026-12-24", "2026-12-29", "2026-05-11", "2027-01-04", "2026-08-24", ""]) assert.equal(bankHoliday(d), "", d);
+});

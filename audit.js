@@ -401,7 +401,7 @@ export const ragFor = (total, autoRed) => (autoRed.length || total < 10 ? "RED" 
 
 // One note, before signing: the AI's 0-4 scores, capped by rule checks on the note itself, so a thin note cannot score well.
 // critical: problems that make the note RED whatever the score (invented quotes or dates, copied wording).
-export function scoreNote(ai, text, { words = "", proof = "", steps = [] } = {}, critical = []) {
+export function scoreNote(ai, text, { words = "", proof = "", steps = [], risks = [] } = {}, critical = []) {
   const t = String(text ?? ""), caps = [];
   const cap = (area, max, why, fix) => caps.push({ area, max, why, fix });
   const blanks = (t.match(/\[NOT GIVEN\]/gi) ?? []).length, lines = t.split(/\n+|(?<=[.!?])\s+/).filter((x) => x.trim()).length;
@@ -410,12 +410,14 @@ export function scoreNote(ai, text, { words = "", proof = "", steps = [] } = {},
   if (blanks) cap("honestRecords", 2, `${s(blanks, "field")} left as [NOT GIVEN]`, "Fill in each part marked [NOT GIVEN], or say why it is not known.");
   if (!steps.length && (!/next step/i.test(t) || /next step[^\n]*\[NOT GIVEN\]/i.test(t))) cap("supportDelivered", 1, "no next step", "Add the next step: what, by when and who.");
   if (lines <= 3) { cap("supportDelivered", 1, `only ${s(lines, "line")}`, "Say what you did in the session, step by step."); cap("personCentred", 2, "no personal detail", "Add what was personal to the resident today."); }
+  const noPlan = risks.filter((k) => k.score >= SETTINGS.highRisk && !k.plan).map((k) => k.name); // the fix is on the risks page, not in the note
+  if (noPlan.length) cap("riskAssessed", 2, `no plan for ${noPlan.join(", ")}`, "");
   const scores = Object.fromEntries(Object.keys(AREAS).map((k) => [k, Math.max(0, Math.min(4, Math.round(Number(ai?.scores?.[k]) || 0), ...caps.filter((c) => c.area === k).map((c) => c.max)))]));
-  const total = Object.values(scores).reduce((a, b) => a + b, 0);
-  const fixes = [...critical, ...(ai?.fixBeforeApproval ?? []), ...caps.map((c) => c.fix)];
+  const total = Object.values(scores).reduce((a, b) => a + b, 0), rag = ragFor(total, critical);
+  const fixes = [...critical, ...(ai?.fixBeforeApproval ?? []), ...caps.map((c) => c.fix).filter(Boolean)];
   // Whose idea a next step was is a positive sign only: it never caps a score or asks for a fix ("Agreed together" is fine too).
   const positives = steps.some((x) => x?.idea === "theirs") ? [`${AREAS.personCentred}: a next step was the resident's own idea`] : [];
-  return { scores, total, rag: ragFor(total, critical), capped: caps.map((c) => `${AREAS[c.area]}: ${c.why}`), fixBeforeApproval: [...new Set(fixes)], positives };
+  return { scores, total, rag: noPlan.length && rag === "GREEN" ? "AMBER" : rag, noPlan, capped: caps.map((c) => `${AREAS[c.area]}: ${c.why}`), fixBeforeApproval: [...new Set(fixes)], positives };
 }
 
 // Prompt for the AI review. Notes are oldest first; if too long, the oldest whole notes are left out.

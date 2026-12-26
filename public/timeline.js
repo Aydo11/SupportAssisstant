@@ -34,6 +34,21 @@ export const SESSION_RULES = { onTimeDays: 0, lateEntryHours: 48, reminderAt: "1
 export const TIMING = SESSION_RULES; // same object; the name the daily audit already uses
 
 // ---------- Session and write-up within signWithinMins ----------
+// Bank holidays in England, worked out for any year (one that falls on a weekend also has its Monday or Tuesday off).
+export function bankHoliday(iso) {
+  const [y, m, d] = String(iso ?? "").split("-").map(Number), day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  if (!y || !m || !d) return "";
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30, l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7, n = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+  const fromEaster = (Date.UTC(y, m - 1, d) - Date.UTC(y, Math.floor(n / 31) - 1, (n % 31) + 1)) / 864e5;
+  if (m === 12 && d === 25) return "Christmas Day";
+  if (m === 12 && d === 26) return "Boxing Day";
+  if (m === 1 && d === 1) return "New Year's Day";
+  if (fromEaster === -2) return "Good Friday";
+  if (fromEaster === 1) return "Easter Monday";
+  const off = (day === 1 && ((m === 5 && (d <= 7 || d >= 25)) || (m === 8 && d >= 25))) || (m === 1 && day === 1 && d <= 3) || (m === 12 && (d === 27 || d === 28) && (day === 1 || day === 2));
+  return off ? "Bank holiday" : "";
+}
+export const MAX_NEXT = 5; // next steps one visit can agree
 export const SIGN_AMBER_MINS = 15; // the chip turns amber with this many minutes left
 export const minsSince = (from, to) => Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 6e4));
 export const hoursMins = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}`); // 65 → "1 h 05"

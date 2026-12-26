@@ -174,7 +174,7 @@ export async function residentsList({ app, api, user, toast, fail, icon, links =
   };
   const urgent = needs?.total ? [...needs.rows].sort((a, b) => (b.contact ?? 1e9) - (a.contact ?? 1e9)).slice(0, 3) : [];
   const things = needs?.rows.reduce((s, x) => s + statusOf(x).length, 0) ?? 0, people = (n) => `${n} ${n === 1 ? "person" : "people"}`;
-  const needsHtml = urgent.length ? `<tbody class="pp-needs"><tr class="pp-g pp-urgent"><th colspan="${cols}" scope="colgroup"><span class="pp-gt"><span class="pp-dot" aria-hidden="true"></span>Overdue<span class="pp-lp"> · ${people(needs.total)}</span></span><span class="pp-n"><span class="pp-ph">${people(needs.total)} · ${things} things</span><span class="pp-lp">· ${things} things, one row per person, most urgent first</span></span></th></tr>
+  const needsHtml = urgent.length ? `<tbody class="pp-needs"><tr class="pp-g pp-urgent"><th colspan="${cols}" scope="colgroup"><span class="pp-gt"><span class="pp-dot" aria-hidden="true"></span>Needs attention<span class="pp-lp"> · ${people(needs.total)}</span></span><span class="pp-n"><span class="pp-ph">${people(needs.total)} · ${things} things</span><span class="pp-lp">· ${things} things, one row per person, most urgent first</span></span></th></tr>
     <tr class="pp-gsub"><td colspan="${cols}">One row per person, most urgent first.</td></tr>
     ${urgent.map((x) => row(x, true)).join("")}${needs.total > urgent.length ? `<tr class="pp-showall"><td colspan="${cols}"><a href="#/residents?filter=attention">Show all ${needs.total}${icon("chevron", 18)}</a></td></tr>` : ""}</tbody>` : "";
   const from = (d.page - 1) * d.size + 1, to = Math.min(d.total, d.page * d.size);

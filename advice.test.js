@@ -186,3 +186,12 @@ test("an AI tip is never cut off in the middle of a word", () => {
   const why = cleanAiAdvice({ why: `${"Kit said nights are the hardest part of the week. ".repeat(4)}Only Kit can say what it is like`, askNow: [], doNow: [] }).why;
   assert.ok(why.length <= 200 && /[.…]$/.test(why), why);
 });
+
+test("being told to go home because of who they are is a worry with its own advice, and the worry form shows who can help", async () => {
+  const { helpHtml } = await import("./public/advice.js");
+  for (const t of ["He told me 'go home'", "It was a hate crime", "They shout racist words at the door"]) assert.equal(seriousIn(t)?.id, "hate", t);
+  for (const t of ["Mum told me to go home for Christmas", "I want to go home"]) assert.notEqual(seriousIn(t)?.id, "hate", t);
+  assert.equal(helpHtml(null), "");
+  const html = helpHtml(seriousIn("thoughts of suicide", [{ id: "s", name: "Listening line <b>", phone: "116 123", topics: ["mental"], area: "National" }]));
+  assert.match(html, /Ask or do now/); assert.doesNotMatch(html, /<b>Listening line <b>/);
+});

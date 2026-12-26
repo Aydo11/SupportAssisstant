@@ -12,7 +12,7 @@ import { FLOWS, PRACTICE, WATCHED, STATUS, FORMAL, CONTACT, OWNERS, GROUPS, NEXT
 import { ART, artFor } from "/art.js";
 import { SR, MIC } from "/mic.js";
 import { ukUtterance } from "/stt.js";
-import { goalsOf } from "/timeline.js";
+import { goalsOf, MAX_NEXT } from "/timeline.js";
 import { todayFocus } from "/focus.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -586,5 +586,5 @@ export function wireStaff(box, ctx) {
   box.querySelectorAll("[data-wdid]").forEach((s) => (s.onchange = () => { A.watched.find((w) => w.id === s.dataset.wdid).did = s.value; store(); }));
   box.querySelectorAll("[data-help]").forEach((s) => (s.onchange = () => { A.cards.find((c) => c.id === s.dataset.help).help = s.value; store(); }));
   box.querySelector("[data-act-next]")?.addEventListener("click", () => { const n = intoNext(ctx.L, ctx.saved, A, { first: ctx.first, me: ctx.me }); store();
-    ctx.toast(n.added ? `${n.added} agreed action${n.added > 1 ? "s" : ""} on next steps${n.left ? `; ${n.left} more didn't fit (3 is the most)` : ""}.` : "Nothing confirmed and still open to add."); ctx.redraw(); });
+    ctx.toast(n.added ? `${n.added} agreed action${n.added > 1 ? "s" : ""} on next steps${n.left ? `; ${n.left} more didn't fit (${MAX_NEXT} is the most)` : ""}.` : "Nothing confirmed and still open to add."); ctx.redraw(); });
 }

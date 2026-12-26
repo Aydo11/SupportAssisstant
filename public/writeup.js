@@ -16,7 +16,7 @@ export const redirectFor = (page, id) => (page === "check" && id ? `#/session/${
 
 // The boxes in each part, so what the session screen fills in lands in the right part.
 const BOXES = { did: ["sum"], rdid: ["rdid"], how: ["outcome", "ostat", "barriers"], say: ["words"], seem: ["presented", "home", "pnote"], safe: ["sg", "sgnote"], proof: ["proof"], next: [], check: ["sdate", "start", "len", "end", "stype", "how", "loc", "present", "interp", "risk", "goal", "who"] };
-export const partOfBox = (id) => (/^q\d+$/.test(id) ? "say" : /^[nwd][0-2]$/.test(id) ? "next" : /^t[am]\d$/.test(id) ? "check" : PARTS.find((p) => BOXES[p].includes(id)) ?? "");
+export const partOfBox = (id) => (/^q\d+$/.test(id) ? "say" : /^[nwd][0-4]$/.test(id) ? "next" : /^t[am]\d$/.test(id) ? "check" : PARTS.find((p) => BOXES[p].includes(id)) ?? "");
 
 // "What's still needed", top of the page: every required part missing, as a question, each tied to its part.
 // soft: asked, but it does not stop the note being written (proof: a photo, or "No proof today" so it counts as talk only).
