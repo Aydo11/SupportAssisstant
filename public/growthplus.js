@@ -12,7 +12,7 @@ const mondayOf = (d) => { const t = Date.parse(`${d}T00:00:00Z`); return new Dat
 const weekBefore = (m) => new Date(Date.parse(`${m}T00:00:00Z`) - 7 * DAY).toISOString().slice(0, 10);
 const day = (iso) => String(iso ?? "").slice(0, 10);
 
-// The resident's own switches. The tree stays off until they say yes (outcomes.js treeOn); streaks and certificates
+// The resident's own switches. The tree shows until they turn it off (outcomes.js treeOn); streaks and certificates
 // come with it unless turned off for them.
 export const streaksOn = (r) => r.growth?.streaks !== false;
 export const certsOn = (r) => r.growth?.certs !== false;

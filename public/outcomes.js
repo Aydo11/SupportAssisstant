@@ -158,14 +158,14 @@ export function treeParts(r, events = stepEvents(r)) {
       .sort((a, b) => a.date.localeCompare(b.date)),
   };
 }
-// The tree is the resident's to turn on. Off unless they said yes: some adults find it patronising.
-export const treeOn = (r) => r.growth?.on === true;
+// Everyone has a tree until they turn it off: some adults find it patronising. Older records say on: false when nobody chose, so only a logged "off" counts.
+export const treeOn = (r) => r.growth?.on === true || !r.growth?.log?.some((x) => x.what === "Tree turned off");
 
 // A change to the tree settings (POST /api/growth), checked here so the server and the tests agree. Returns the new growth
 // record; throws a plain-English message. g: the current record; notes: the tenant's signed notes; me: who; now: ISO time.
 // choices: what a certificate may be made for (growthplus.js certChoices), worked out from their records.
 export function growthOp(g0, b, notes, me, now, choices = []) {
-  const g = structuredClone(g0 ?? { on: false, awards: [], log: [] }), bad = (m) => { throw Object.assign(new Error(m), { status: 400 }); };
+  const g = structuredClone(g0 ?? { awards: [], log: [] }), bad = (m) => { throw Object.assign(new Error(m), { status: 400 }); };
   g.awards ??= []; g.log ??= [];
   const award = () => g.awards.find((a) => a.id === b.award) ?? bad("That award is not on file.");
   if (b.op === "on") { g.on = b.on === true; g.log.push({ what: g.on ? "Tree turned on" : "Tree turned off", by: me, at: now }); }

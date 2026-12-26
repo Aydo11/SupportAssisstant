@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { stepEvents, independence, independenceLine, progress, progressFlags, goalStory, readResult, whoDid, treeParts, treeOn, growthOp, teamRow, teamPage, MIN_STEPS, PAGE } from "./public/outcomes.js";
 import { stepResults, STEP_RESULTS } from "./public/live.js";
-import { treeSvg, treeHtml, shareTreeHtml, readBackTreeHtml, countsOf } from "./public/growth.js";
+import { treeSvg, treeHtml, shareTreeHtml, readBackTreeHtml, pageTreeHtml, countsOf } from "./public/growth.js";
 import { factsOf, rollup, ALONE_MIN } from "./governance.js";
 import { ROUTE_ROLES, routeProblem, shapeFor } from "./access.js";
 import { groupsFor } from "./public/profiletabs.js";
@@ -143,7 +143,7 @@ test("the tree grows only from signed achievements, never from the number of ses
 test("awards: chosen milestones, given only from a signed note, shown with its date, never taken back", () => {
   const notes = [note("n1", "2026-12-08", { text: "Kim opened her own post every week this month." })], me = "Jo Bloggs", at = "2026-12-15T10:00:00Z";
   let g = growthOp(undefined, { op: "add", text: "Opened my own post for a month" }, notes, me, at);
-  assert.equal(g.on, false);
+  assert.equal(g.on, undefined); // adding a milestone is not a choice about the tree
   assert.throws(() => growthOp(g, { op: "add", text: "ok" }, notes, me, at), /in their words/);
   assert.throws(() => growthOp(g, { op: "give", award: "a1", note: "draft" }, notes, me, at), /signed note/);
   assert.throws(() => growthOp(g, { op: "give", award: "a1", note: "m1" }, [{ id: "m1", date: "2026-12-01", contact: "Missed" }], me, at), /signed note/);
@@ -161,17 +161,18 @@ test("awards: chosen milestones, given only from a signed note, shown with its d
   assert.equal(growthOp(g, { op: "seen", leaves: 1, branches: 0, flowers: 0 }, notes, me, at).seen.leaves, 5);
 });
 
-test("the off switch: off by default, the resident's choice, and nothing shows on their screens when off", () => {
+test("the off switch: everyone has a tree until they turn it off, then nothing shows on any screen", () => {
   const r = person([note("n1", "2026-11-01", { stepResults: [said("alone")] })]);
-  assert.equal(treeOn(r), false);
-  assert.equal(shareTreeHtml(r), "");
-  assert.equal(readBackTreeHtml(r), "");
+  assert.equal(treeOn(r), true);
+  assert.equal(treeOn({ ...r, growth: { on: false, awards: [], log: [{ what: "Resident's own view shown to them" }] } }), true); // an older record where nobody chose
+  assert.match(pageTreeHtml(r), /growth tree/);
   const on = growthOp(undefined, { op: "on", on: true }, [], "Jo Bloggs", "2026-12-15T10:00:00Z");
   assert.equal(treeOn({ ...r, growth: on }), true);
   assert.match(shareTreeHtml({ ...r, growth: on }), /class="gt-share"/);
   assert.match(readBackTreeHtml({ ...r, growth: on }), /Your tree/);
   const off = growthOp(on, { op: "on", on: false }, [], "Jo Bloggs", "2026-12-15T11:00:00Z");
   assert.equal(treeOn({ ...r, growth: off }), false);
+  for (const html of [shareTreeHtml, readBackTreeHtml, pageTreeHtml]) assert.equal(html({ ...r, growth: off }), "");
   assert.deepEqual(off.log.map((x) => x.what), ["Tree turned on", "Tree turned off"]); // who and when, kept
   assert.equal(treeParts({ ...r, growth: off }).leaves.length, 1); // off hides it; nothing is lost
 });
@@ -223,5 +224,5 @@ test("whole-file export includes Progress and the tree's facts", () => {
   const sec = wholeFile(r, { today }).find((s) => s.key === "progress");
   assert.ok(sec);
   assert.match(sec.rows[0][2], /Kim did 1 of 2 steps alone in the last 4 weeks/);
-  assert.ok(sec.rows.some((x) => x[0] === "Growth tree" && x[1] === "Off" && /1 step done alone, 0 outcomes reached/.test(x[2])));
+  assert.ok(sec.rows.some((x) => x[0] === "Growth tree" && x[1] === "On" && /1 step done alone, 0 outcomes reached/.test(x[2])));
 });

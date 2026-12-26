@@ -55,7 +55,7 @@ function treeCard(r, parts, canEdit, today) {
     <fieldset class="gt-set"><legend>What ${esc(f)} sees</legend>${[["gt-on", "Their tree", on], ["gt-streaks", "Streaks", streaksOn(r)], ["gt-certs", "Certificates", certsOn(r)]].map(([id, l, x]) => canEdit
       ? `<label class="check"><input type="checkbox" id="${id}"${x ? " checked" : ""}> ${l}</label>` : `<span>${l}: <b>${x ? "On" : "Off"}</b></span>`).join("")}
       <div class="muted">Some adults find these childish. Ask ${esc(f)}. Turning one off loses nothing.</div></fieldset>
-    ${on ? treeHtml(parts, { who: `${f}'s`, first: f, noteHref: noteHref(r), extra: growthPlus(r, today, parts) }) : `<p>Off. Ask ${esc(f)} first: some people like seeing it grow, some adults find it childish. It is their choice, and they can change their mind.</p>`}
+    ${on ? treeHtml(parts, { who: `${f}'s`, first: f, noteHref: noteHref(r), extra: growthPlus(r, today, parts) }) : `<p>Turned off. It is ${esc(f)}'s choice, and they can change their mind.</p>`}
     ${numbers}
     <h3>Milestones ${esc(f)} chose</h3><div class="muted">A flower grows when a signed note shows it happened. Set them together, in ${esc(f)}'s words.</div>
     ${waiting.length ? `<ul class="pg-awards">${waiting.map((a) => `<li><span>${esc(a.text)} <span class="muted">set by ${esc(a.by)}</span></span>${canEdit ? `<span class="row wrap"><label class="sr" for="gt-n-${a.id}">Signed note that shows it</label><select id="gt-n-${a.id}"><option value="">Pick the signed note…</option>${notes.map((n) => `<option value="${esc(n.id)}">${esc(nice(n.date))}: ${esc(String(n.title || n.text || "").slice(0, 50))}</option>`).join("")}</select>
@@ -94,7 +94,7 @@ export function wireProgress(root, r, { api, toast, fail, redraw }) {
     d.querySelector("[data-exit]").onclick = () => d.close();
     d.onclose = () => d.remove();
     d.showModal(); d.querySelector("[data-exit]").focus();
-    if (r.growth?.on) { growIn(d); const c = countsOf(treeParts(r), r); r.growth = { ...r.growth, seen: c }; api("/api/growth", { id: r.id, op: "seen", ...c }).catch(() => {}); }
+    if (treeOn(r)) { growIn(d); const c = countsOf(treeParts(r), r); r.growth = { ...r.growth, seen: c }; api("/api/growth", { id: r.id, op: "seen", ...c }).catch(() => {}); }
   });
   root.querySelector("#gt-add")?.addEventListener("submit", (e) => { e.preventDefault(); send({ op: "add", text: root.querySelector("#gt-text").value }, "Milestone added"); });
   root.querySelectorAll("[data-give]").forEach((b) => (b.onclick = () => { const note = root.querySelector(`#gt-n-${b.dataset.give}`).value; if (!note) return toast("Pick the signed note that shows it happened."); send({ op: "give", award: b.dataset.give, note }, "Award given"); }));

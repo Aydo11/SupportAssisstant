@@ -49,7 +49,7 @@ import { assistantChat, floatingAssistant } from "/assistant.js";
 import { digestPage, aiLogPage, accessLogPage } from "/digest.js";
 import { weeklyPage } from "/weekly.js";
 import { progressPanel, wireProgress, teamProgressPage } from "/progressview.js";
-import { readBackTreeHtml } from "/growth.js"; // Progress and the growth tree (outcomes.js, growth.js)
+import { readBackTreeHtml, pageTreeHtml } from "/growth.js"; // Progress and the growth tree (outcomes.js, growth.js)
 import { reviewPage } from "/reviewview.js";
 import { reviewQuarters } from "/review.js";
 import { highlight } from "/aiui.js";
@@ -764,6 +764,7 @@ function overviewPanel(r) {
   ${flagList.length ? `<div class="card warn rpo-flags"><h2>Things to look at <span class="count">${flagList.length}</span></h2><ul class="rpo-list">${flagList.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
   ${r.roadmap ? `<a class="rp-strip" href="#/residents/${id}/plan">${icon("map", 20)}<span>${esc(planLine(r))}</span><span class="rp-strip-act">Show map ${icon("chevron", 18)}</span></a>` : ""}
   ${aloneCard(r)}
+  ${r.agentView ? "" : pageTreeHtml(r, isoToday())}
   ${fold("profile-dates", "Key dates", `<dl class="dl">${next ? `<dt>Next session</dt><dd>${esc(dayWords(next))}</dd>` : ""}
       ${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>Council deadline (BCC) ${explain("BCC deadline")}</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd>
       <dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd></dl>`, { hint: next ? `Next session ${dayWords(next)}` : "" })}`;
@@ -3375,7 +3376,7 @@ async function route() {
     else if (page === "swap") await swapPage(id, Number(tab));
     else if (page === "live") await liveSession(id, tab);
     else if (page === "session") await session(id, tab);
-    else if (page === "audit") await audit(id);
+    else if (page === "audit") await (id ? audit(id) : residentsPage("", query)); // typed by hand with nobody picked: the list
     else if (page === "visit") await visit(id, tab);
     else if (page === "welfare") await welfare(id);
     else if (page === "attempt") await attemptPage(id);

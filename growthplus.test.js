@@ -77,7 +77,7 @@ test("opening their view is logged; switches are per person and off hides the tr
   const now = "2026-12-17T10:00:00Z", notes = [note("a", "2026-12-01", { stepResults: [alone("Read a bill")] }), note("b", "2026-12-08", { stepResults: [alone("Open post")] })];
   let g = growthOp(null, { op: "view" }, notes, "Jo Bloggs", now);
   assert.deepEqual(g.log.at(-1), { what: "Resident's own view shown to them", by: "Jo Bloggs", at: now });
-  // defaults stay as they were: the tree off until they say yes; streaks and certificates come with it
+  g = growthOp(g, { op: "on", on: false }, notes, "Jo Bloggs", now);
   const r = person(notes, { growth: g });
   assert.equal(shareTreeHtml(r), ""); assert.equal(readBackTreeHtml(r), ""); assert.doesNotMatch(residentViewHtml(r, today), /gt-svg/);
   assert.ok(streaksOn(r) && certsOn(r));
@@ -92,5 +92,5 @@ test("opening their view is logged; switches are per person and off hides the tr
   assert.throws(() => growthOp(g, { op: "set", key: "risks", on: true }, notes, "Jo Bloggs", now), /Pick/);
   g = growthOp(g, { op: "on", on: false }, notes, "Jo Bloggs", now);
   assert.equal(shareTreeHtml({ ...r, growth: g }), "");
-  assert.deepEqual(g.log.map((x) => x.what), ["Resident's own view shown to them", "Tree turned on", "Streaks turned off", "Certificates turned off", "Tree turned off"]);
+  assert.deepEqual(g.log.map((x) => x.what), ["Resident's own view shown to them", "Tree turned off", "Tree turned on", "Streaks turned off", "Certificates turned off", "Tree turned off"]);
 });

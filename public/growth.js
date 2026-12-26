@@ -101,6 +101,8 @@ export function shareTreeShown(root, r, api) {
   api("/api/growth", { id: r.id, op: "seen", ...c }).catch(() => {}); // no signal: it grows in again next time, nothing is lost
 }
 // The read-back before they sign: their tree as it stands (this note is not signed yet, so it adds nothing).
+// On their page (Overview), for staff: the same tree, with a way to its settings.
+export const pageTreeHtml = (r, today = ukToday(), parts = treeParts(r)) => (treeOn(r) ? `<section class="card pg-tree" aria-labelledby="rpo-tree-h"><div class="row between wrap"><h2 id="rpo-tree-h">${esc(String(r.name ?? "").split(" ")[0])}'s growth tree</h2><a class="btn ghost sm" href="#/residents/${encodeURIComponent(r.id)}/progress">Progress and settings</a></div>${treeHtml(parts, { who: `${String(r.name ?? "").split(" ")[0]}'s`, first: String(r.name ?? "").split(" ")[0], extra: growthPlus(r, today, parts) })}</section>` : "");
 export const readBackTreeHtml = (r) => (treeOn(r) ? `<div class="rb-tree"><h4>Your tree</h4>${treeHtml(treeParts(r), { extra: growthPlus(r) })}</div>` : "");
 
 // ---------- Their own view: the worker opens it on the tablet to show them. Read-only, large plain words ----------
