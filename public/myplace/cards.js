@@ -25,7 +25,7 @@ export async function send(path, body) {
 }
 const ICONS = { lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.4A6.5 6.5 0 0 1 21.5 20"/>', tick: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5m0 3.2v.1"/>', back: '<path d="m14 6-6 6 6 6"/>' };
 export const ico = (k) => `<svg class="cd-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
-export const HELP = `<p class="cd-help">Your worker may not see this straight away. In an emergency call <a href="tel:999">999</a>. <a href="/support.html" target="_blank" rel="noopener">Get support now (opens a new tab)</a></p>`;
+export const HELP = `<p class="cd-help">Your worker may not see this straight away. In an emergency call <a class="cd-tap" href="tel:999">999</a>. <a class="cd-tap" href="/support.html" target="_blank" rel="noopener">Get support now (opens a new tab)</a></p>`;
 const lines = (words) => `<dl class="cd-words">${PARTS.filter(([k]) => words[k]).map(([k, l]) => `<div><dt>${l}</dt><dd>${esc(show(k, words[k]))}</dd></div>`).join("")}</dl>`;
 const label = (shared) => `<span class="cd-label ${shared ? "cd-is-shared" : ""}">${ico(shared ? "people" : "lock")}${shared ? "Shared" : "Private"}</span>`;
 export const asText = (words) => PARTS.filter(([k]) => words[k]).map(([k, l]) => `${l}: ${show(k, words[k])}`).join("\n");

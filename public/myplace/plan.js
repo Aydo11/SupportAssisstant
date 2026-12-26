@@ -78,7 +78,7 @@ export function openPlan(root, { home = null, onSave, onDelete, onBack, onRehear
   let setup = !stored, queue = setup ? SETUP.slice(1) : [], step = setup ? SETUP[0] : null, screen = "", item = null, change = null;
   let err = null, typed = {}, saving = false, saveErr = "", pick = 0, shown = null, first = true, opener = "", flexOnly = false, whole = false;
 
-  root.innerHTML = `<div class="pl"><header class="pl-top"><div class="pl-nav"><button type="button" class="pl-back" data-do="back">${icon("back")}<span>Back</span></button><a class="pl-quiet" href="/support.html" target="_blank" rel="noopener">Get support<span class="pl-sr"> (opens a new page)</span></a></div>
+  root.innerHTML = `<div class="pl"><header class="pl-top"><div class="pl-nav"><button type="button" class="pl-back" data-do="back">${icon("back")}<span>Back</span></button></div>
     <div class="pl-name"><h1 tabindex="-1"><span class="pl-book">${icon("book")}</span>My real plan</h1><p class="pl-label-tag">${icon("lock")}<span>${home ? PRIVATE : "Only on this screen. Nothing is kept or sent."}</span></p></div></header>
     <p class="pl-live" role="status"></p><div class="pl-view"></div><dialog class="pl-dialog" aria-labelledby="pl-dt"></dialog></div>`;
   const shell = root.firstElementChild, view = shell.querySelector(".pl-view"), live = shell.querySelector("[role=status]"), dialog = shell.querySelector("dialog");
@@ -177,11 +177,11 @@ export function openPlan(root, { home = null, onSave, onDelete, onBack, onRehear
   }
   const group = (list, title, hint) => card(`${heading(title)}<p class="pl-hint">${hint}</p>${plan[list].length ? `<ul class="pl-rows">${rows(list)}</ul>` : ""}${suggest(list)}${wordsBox("Or use your own words", typed.label)}
     <div class="pl-actions"><button type="submit" class="pl-btn">${icon("plus")}Add my own</button><button type="button" class="pl-btn pl-main" data-do="done">${!step ? "Done" : plan[list].length ? "That's everything" : list === "income" ? "No, carry on" : "Nothing else"}</button></div>`);
-  const copyList = () => [["now", "Money now", money(plan.now)], ...plan.income.map((x) => [`income:${x.id}`, `${x.label}, ${when(x, String)}${x.sure ? "" : " (not sure)"}`, `+${money(x.pence)}`]),
-    ...(plan.charge ? [["charge", `${chargeName}, ${often(plan.charge.every)}, ${plan.charge.paid ? "paid for" : "due"} ${shortDay(plan.charge.next)}`, `−${money(plan.charge.pence)}`]] : []),
-    ...plan.spend.map((x) => [`spend:${x.id}`, `${x.label}, ${when(x, String)}`, `−${money(x.pence)}`]), ...(plan.aside ? [["aside", "Set aside", money(plan.aside)]] : [])];
+  // Only what the practice week uses (withFigures in week.js): the money and the service charge. Nothing else leaves the plan.
+  const copyList = () => [["now", "Money now", money(plan.now)],
+    ...(plan.charge ? [["charge", `${chargeName}, ${often(plan.charge.every)}, ${plan.charge.paid ? "paid for" : "due"} ${shortDay(plan.charge.next)}`, `−${money(plan.charge.pence)}`]] : [])];
 
-  const copyWords = (n) => (n ? `Copy ${n === 1 ? "this 1 thing" : `these ${n} things`} and start practice` : "Copy only my dates and start practice");
+  const copyWords = (n) => (n ? `Copy ${n === 1 ? "this 1 thing" : `these ${n} things`} and start practice` : "Copy nothing and start practice");
 
   const SCREEN = {
     stale: () => card(`${heading("Is this still right?")}<p class="pl-lead">On ${longDay(plan.from)} you had <b>${money(plan.now)}</b>.</p><p>Things change, so it helps to check.</p>${actions("Put in what I have now", ["result", "Look at my old plan"])}`),
@@ -216,7 +216,7 @@ export function openPlan(root, { home = null, onSave, onDelete, onBack, onRehear
     },
     rehearse: () => card(`${heading("Copy these into practice?")}<p>This is everything that would be copied. Untick anything you want to leave out.</p>
       <ul class="pl-ticks">${copyList().map(([k, w, v]) => `<li><label><input type="checkbox" name="copy" value="${esc(k)}" checked><span class="pl-row-w">${esc(w)}</span><span class="pl-num">${v}</span></label></li>`).join("")}</ul>
-      <p class="pl-source">${icon("lock")}<span>Your dates go too: ${shortDay(plan.from)} to ${shortDay(plan.until)}. Practice can't change your real plan. Your worker isn't told.</span></p>${actions(copyWords(copyList().length), ["result", "Not now"])}`),
+      <p class="pl-source">${icon("lock")}<span>The rest of your plan stays here. Practice can't change your real plan. Your worker isn't told.</span></p>${actions(copyWords(copyList().length), ["result", "Not now"])}`),
     result,
   };
 
@@ -340,8 +340,8 @@ export function openPlan(root, { home = null, onSave, onDelete, onBack, onRehear
     charge: () => startItem("charge", { preset: { amount: typedMoney(record.pence), every: record.every, from: "record" } }),
     question: (data) => take("question", data, (v) => { const t = clean(v, 300); return t === null ? { text: REFUSED } : t ? { v: t } : { text: "Type your question first." }; }, (t) => leave(() => onAsk(t))),
     rehearse: (data) => {
-      const on = new Set(data.getAll("copy")), some = (l) => plan[l].filter((x) => on.has(`${l}:${x.id}`));
-      const figures = structuredClone({ from: plan.from, until: plan.until, now: on.has("now") ? plan.now : null, income: some("income"), charge: on.has("charge") ? plan.charge : null, spend: some("spend"), aside: on.has("aside") ? plan.aside : null });
+      const on = new Set(data.getAll("copy"));
+      const figures = structuredClone({ now: on.has("now") ? plan.now : null, charge: on.has("charge") ? plan.charge : null });
       leave(() => onRehearse(figures));
     },
     item: (data) => {

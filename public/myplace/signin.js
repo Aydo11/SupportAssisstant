@@ -1,5 +1,6 @@
 // A tenant signing in to My Week: openSignIn(root, { onDone(home), onBack }). The server's own sign-in (auth.js) does the checking.
 import { send, useCss, ico, esc } from "/myplace/cards.js";
+import { clearStaff, staffUnsent } from "/offline.js";
 
 export function openSignIn(root, { onDone = () => {}, onBack = () => {} } = {}) {
   useCss();
@@ -39,8 +40,10 @@ export function openSignIn(root, { onDone = () => {}, onBack = () => {} } = {}) 
     await enter();
   });
   screen("Sign in", "Sign in to save your plan and cards. You can look around without it.", `<div class="cd-field"><label for="cd-user">Username</label><input id="cd-user" autocomplete="username" autocapitalize="none" spellcheck="false"></div>${pw("cd-pass", "Password", "current-password")}`, "Sign in", async (v, say) => {
+    if (await staffUnsent()) return say("A worker has notes on this phone that are not sent yet. Ask them to sign out of Pathway first.");
     const temp = v("cd-pass"), res = await send("/api/login", { username: v("cd-user"), password: temp });
     if (res.twoStep) return say("This sign-in is for staff. Staff sign in on the main Pathway page.");
+    await clearStaff(); // a worker's phone: nothing of theirs opens for the tenant, even with no signal
     if (res.mustChange) return own(temp);
     await enter();
   }, `<p class="cd-small">Forgot your password, or don't have one? Ask your worker. On a shared phone or computer, sign out when you finish.</p>`);

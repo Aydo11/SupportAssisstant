@@ -268,7 +268,7 @@ const H = {
   },
   intro: () => draw("intro"), board: () => draw("board"), carry, begin: () => { startWeek(!!run && !playing()); draw("step"); },
   plan: () => { const from = view.name; openPlan(from === "end" ? () => draw("end") : toFlat); },
-  signout: async () => { try { await post(API.out, {}); location.reload(); } catch (e) { if (e.status === 401) return location.reload(); say("That didn't work, so you are still signed in. Try again."); $(".mp-sign").textContent = "Try to sign out again"; } }, // a reload leaves nothing of theirs on the screen
+  signout: async () => { const gone = () => { try { localStorage.removeItem(KEY); } catch { /* nothing was kept */ } location.reload(); }; try { await post(API.out, {}); gone(); } catch (e) { if (e.status === 401) return gone(); say("That didn't work, so you are still signed in. Try again."); $(".mp-sign").textContent = "Try to sign out again"; } }, // a shared phone: nothing of theirs is left on the screen or kept on the phone
   signin: () => open("openSignIn", { onBack: toFlat, onDone: (h) => { home = h; draw("flat"); say("You're signed in."); } }),
   card: () => openCards(own(goal())), cards: () => { const from = view.name; openCards(null, from === "board" ? () => draw("board") : toFlat); }, ask: () => openCards(own(), () => draw("phone")),
   lamp: (v) => { me.lamp = v; keep(); look("", { map: true }); }, print: (v) => { me.print = v; keep(); look("", { map: true }); },

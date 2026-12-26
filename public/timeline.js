@@ -157,7 +157,8 @@ export function openItems(r) {
     open = open.filter((x) => !x.attempt); // a booked next attempt is done once any later visit or attempt is on file
     // A step due by a missed visit stays open: carried forward as "not done: missed visit", never marked done.
     if (s.type === "Missed") { open = open.map((x) => (x.due && x.due <= s.date ? { ...x, missedOn: x.missedOn ?? s.date } : x)); if (s.attempt) open.push(...s.nextSteps.map((x) => ({ ...x, from: s.date, noteId: s.id, attempt: true }))); continue; }
-    if (!s.followUps) open = [];
+    if (s.imported && !s.followUps) { /* an old record brought in: it answers nothing, so it closes nothing */ }
+    else if (!s.followUps) open = [];
     else for (const f of s.followUps) { const it = (x) => x.text === f.text && x.from === f.from;
       if (["done", "dropped"].includes(f.status) || f.to) open = open.filter((x) => !it(x)); // to: what got in the way became our job, on this list in its place
       else if (f.due) open = open.map((x) => (it(x) ? { ...x, due: f.due, moved: f.reason ?? "" } : x)); } // our own promise, given a new date and the reason

@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
+import { openItems } from "./public/timeline.js";
 import { readLogs, readDocs, planImport, matchWho, matchDoc, folderFor, importedNote, aiBit, flat, SOURCE } from "./roommatch.js";
 import { checkFile } from "./audit.js";
 import { sessions } from "./public/timeline.js";
@@ -157,4 +158,11 @@ test("server: the audit runs on an imported file, counts late entries, and sends
   assert.equal((await call("alex.reid", "/api/roommatch", { op: "readforms", rid: owen.id })).status, 200);
   assert.equal((await call("alex.reid", "/api/audit", { id: owen.id })).json.aiError, "");
   await call("alex.reid", "/api/settings", { dpiaSignedOff: false });
+});
+
+test("bringing in an old record never closes a next step that is still open", () => {
+  const [row] = readLogs([{ name: "l.csv", text: `${HEAD}\nRM1001,,01/10/2026,Finance,By Phone,20,08/10/2026,bill.pdf,Jo Bloggs,20/10/2026 09:15,"Called the energy company, agreed a plan."\n` }]).rows;
+  const signed = { id: "a", date: "2026-09-20", created: "2026-09-20", text: "We talked about cooking.", contact: "Face to face", nextSteps: [{ text: "Find a quiet kitchen time", due: "2026-10-05", who: "worker" }], followUps: [] };
+  const r = { id: "x", name: "Test Person", risks: [], proofs: [], notes: [signed, { id: "b", ...importedNote(row, "Alex Reid", "2026-12-13T10:00:00.000Z") }] };
+  assert.deepEqual(openItems(r).map((x) => x.text), ["Find a quiet kitchen time"]);
 });

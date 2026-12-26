@@ -103,7 +103,7 @@ import { openDemo } from "/demo.js";
 import { aiWorking, landed, autoTick, skeleton } from "/working.js";
 import { strengthsQ, feltLine, FELT, FACE, IDEAS, SIZES, sizeOf, ideaOf, ideaLabel, readBack, readBackLine, readBackProblem, askAbout } from "/voice.js";
 import { mergeDraft, ago, lateText, hasTyping } from "/drafts.js";
-import { getCopy, putCopy, offlineCopy, queuePhoto, queuedPhotos, dropPhoto, wipe, KEEP_MS } from "/offline.js";
+import { getCopy, putCopy, offlineCopy, queuePhoto, queuedPhotos, dropPhoto, wipe, clearStaff, KEEP_MS } from "/offline.js";
 import { paperBlocks } from "/paper.js";
 import { SUPPORT_TYPES, typeInfo, SESSION_MODES, ENTRY_MODES, MISSED_MODES, DURATIONS, RMS_PROMPTS, KINDS, modeOf } from "/rmstypes.js";
 import { chatsPage, startChatFeed, leaveChats, sendToChat } from "/chat.js";
@@ -1425,8 +1425,7 @@ async function syncNow() {
 }
 // Sign-out, or someone else signing in on this phone: the offline copy, waiting photos and typed drafts all go.
 async function clearOffline() {
-  await wipe();
-  for (const k of Object.keys(localStorage)) if (/^sess-/.test(k)) localStorage.removeItem(k);
+  await clearStaff();
   for (const k of Object.keys(unsent)) delete unsent[k];
 }
 async function signOutHere() {
@@ -3525,6 +3524,6 @@ const summary = async (me) => {
 };
 if (signedIn === null) app.innerHTML = `<h1>No signal</h1><div class="card"><div>Signing in needs signal. Try again when you have signal.</div><div class="muted">No signal at the visit? Use a paper session sheet and type it up later.</div></div>`;
 else if (!signedIn) loginPage(app, start, summary);
-else if (signedIn.role === "tenant") location.replace("/my-place.html"); // a tenant's own pages; nothing here would open for them
+else if (signedIn.role === "tenant") clearOffline().finally(() => location.replace("/my-place.html")); // a tenant's own pages; nothing here would open for them
 else if (signedIn.mustChange) firstRun(app, signedIn, start, true);
 else start(signedIn);

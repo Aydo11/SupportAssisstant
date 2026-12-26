@@ -31,6 +31,7 @@ test("plan: whole pence, real dates, known shapes and sane sizes only; the refus
 test("preferences: small plain values only", () => {
   assert.deepEqual(checkPrefs({ equipment: ["hob"], effort: "low", quiet: true }), { equipment: ["hob"], effort: "low", quiet: true });
   says(() => checkPrefs(JSON.parse('{"__proto__":{"x":1}}')), /did not come/); says(() => checkPrefs({ a: { b: { c: { d: { e: 1 } } } } }), /did not come/); says(() => checkPrefs({ a: "x".repeat(500) }), /too long/);
+  says(() => checkPrefs(Array(40).fill(Array(40).fill("x".repeat(390)))), /did not come/); // lists count towards the size too
 });
 test("cards: optional parts, edit, share exactly the preview, edits after sharing stay private, stop sharing takes it all back", () => {
   const cards = [], go = (b, c = CTX) => cardOp(cards, b, c);
@@ -252,5 +253,16 @@ test("moving out, or turning tenant sign-in off, stops the sign-in at once; what
   assert.match((await call("alex.reid", "/api/tenant-account", { id: "robin", op: "reset" })).json.error, /Settings/);
   await call("alex.reid", "/api/settings", { tenantSignIn: true });
   assert.equal((await call("jo.bloggs", "/api/settings", { tenantSignIn: true })).status, 403);
+  assert.equal((await call("robin", "/api/my/home")).status, 401); // turned back on: the old sign-in stays ended
+  jar.robin = await signIn("robin", pw.robin);
   assert.equal((await home("robin")).cards[0].want, "I want to cook tea twice this week."); // the demo's example, still there
+  assert.equal((await call("alex.reid", "/api/unarchive", { id: "alex", role: "admin", reason: "Came back", by: "Alex Reid" })).status, 200); assert.equal((await call("alex", "/api/my/home")).status, 401); // moved back in: they sign in again
+});
+test("another website can't sign a browser in or send anything", async () => {
+  const res = await fetch(`${base}/api/login`, { method: "POST", headers: { "sec-fetch-site": "cross-site", "content-type": "text/plain" }, body: JSON.stringify({ username: "robin", password: pw.robin }) });
+  assert.equal(res.status, 403); assert.equal(res.headers.get("set-cookie"), null);
+});
+test("a tenant signing in clears the staff copy from the phone first, and is stopped while a worker's notes are not sent", () => {
+  const src = readFileSync(new URL("./public/myplace/signin.js", import.meta.url), "utf8");
+  assert.ok(src.indexOf("await staffUnsent()") < src.indexOf('send("/api/login"') && src.indexOf('send("/api/login"') < src.indexOf("await clearStaff()") && src.indexOf("await clearStaff()") < src.indexOf("await enter()", src.indexOf("await clearStaff()")));
 });

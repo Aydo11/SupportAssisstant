@@ -17,7 +17,7 @@ export function editPrep(p, b, who, at) {
 
 export const prepTools = (r, p, { esc, nice }) => (r.archived || r.session ? "" : `<details class="vs-fold gr-edit" id="gr-edit"><summary><h2>Change this plan</h2></summary><div class="vs-fold-b">
   ${p.made?.how === "plain" ? `<p class="muted">You set the AI's plan aside. This is the plain plan, made from the file.</p>` : ""}${p.edited ? `<p class="muted">Changed by ${esc(p.edited.by)}, ${esc(nice(p.edited.at.slice(0, 10)))}.</p>` : ""}
-  <form id="gr-edit-f"><label for="ge-out">What good looks like</label><textarea id="ge-out" rows="2" maxlength="${CUT}">${esc(p.plannedOutcome ?? "")}</textarea>
+  <form id="gr-edit-f" data-no-boxai><label for="ge-out">What good looks like</label><textarea id="ge-out" rows="2" maxlength="${CUT}">${esc(p.plannedOutcome ?? "")}</textarea>
   ${(p.questions ?? []).map((q, i) => `<label for="ge-q${i}">Question ${i + 1}</label><textarea id="ge-q${i}" data-ge-q rows="2" maxlength="${CUT}">${esc(q.text)}</textarea>`).join("")}
   <div class="row"><button class="btn">Save changes</button></div></form>
   <div class="row"><button type="button" class="btn ghost" data-ge="remake">Make it again</button>${p.made?.how === "ai" ? `<button type="button" class="btn ghost" data-ge="plainPlan">Use the plain plan</button>` : ""}</div>

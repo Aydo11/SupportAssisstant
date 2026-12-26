@@ -1,5 +1,6 @@
 // Sign-in page, the welcome animation, and the first sign-in steps (own password, then a short tour). The server sets the session cookie.
 import { icon } from "/shell.js";
+import { clearStaff } from "/offline.js";
 import { tourSteps, firstName, greeting } from "/firstrun.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -184,7 +185,7 @@ export async function loginPage(app, start, summary, justSetUp = false) {
         const meRes = await fetch("/api/me");
         if (!meRes.ok) return location.reload();
         const me = await meRes.json(), fresh = res.mustChange || res.first;
-        if (me.role === "tenant") return location.replace("/my-place.html"); // they signed in on the staff page
+        if (me.role === "tenant") { await clearStaff(); return location.replace("/my-place.html"); } // they signed in on the staff page
         if (fresh) return welcome(`Welcome to Pathway, ${firstName(me.name)}`).then(() => firstRun(app, me, start, res.mustChange)); // the tour starts after the welcome, not under it
         welcome(`Welcome back, ${firstName(me.name)}`, summary?.(me));
         start(me);

@@ -59,3 +59,6 @@
 @media(max-width:30rem){.cd .cd-btn:not([data-show]){width:100%}}
 @media(prefers-reduced-motion:reduce){.cd *{transition-property:background-color!important}.cd-btn:active,.cd-quiet:active{transform:none}}
 @media print{html.cd-printing body *{visibility:hidden}html.cd-printing .cd-paper,html.cd-printing .cd-paper *{visibility:visible;color:#000}html.cd-printing .cd-paper{position:absolute;inset:0 0 auto;background:none}}
+
+/* links inside a sentence that matter in an emergency: a full-size target */
+.cd-tap{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
