@@ -2781,7 +2781,7 @@ const VENDOR = {
   "/vendor/ort-wasm-simd-threaded.mjs": "onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
   "/vendor/ort-wasm-simd-threaded.wasm": "onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
 };
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".mp4": "video/mp4", ".jpg": "image/jpeg" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".mp4": "video/mp4", ".jpg": "image/jpeg", ".webp": "image/webp" };
 // pdf.js (Mozilla, Apache-2.0) for the file viewer (public/viewer.js): only these two files, from node_modules, so it never comes from a CDN.
 const PDFJS = { "/pdfjs/pdf.min.mjs": "build/pdf.min.mjs", "/pdfjs/pdf.worker.min.mjs": "build/pdf.worker.min.mjs" };
 

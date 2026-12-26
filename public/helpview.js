@@ -1,5 +1,6 @@
 // The Help page (#/help): short guides for the signed-in person's role first, a search box, and demo-only practice examples.
 import { guidesFor, ROLE_NAMES, GROUP_OF, fill } from "/help.js";
+import { walkthroughHtml, wireWalkthrough } from "/walkthrough.js";
 import { playWalk } from "/walk.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -27,6 +28,9 @@ export function helpPage(app, { user, canOpen, residents }) {
     <label class="sr" for="help-q">Search the guides</label><div class="tk-search"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="help-q" type="search" placeholder="Search, for example: late entry" autocomplete="off"></div>
     <p class="muted" id="help-n" role="status"></p>
     ${groups.map(([k, list]) => `<section class="help-sec"><h2>${esc(ROLE_NAMES[k])}</h2>${list.map(card).join("")}</section>`).join("")}`;
+  // People who write notes also get the demo video and the picture walkthrough of a session, above the guides.
+  const writes = ["worker", "manager", "auditor", "admin"].includes(u.role);
+  if (writes) { (app.querySelector(".tk-hhead") ?? app.querySelector("h1 + p")).insertAdjacentHTML("afterend", walkthroughHtml()); wireWalkthrough(app, true); }
   app.querySelector("[data-help-ask]")?.addEventListener("click", () => { const f = document.querySelector(".asst-fab:not([hidden])"); if (f?.getAttribute("aria-expanded") !== "true") f?.click(); });
   app.querySelectorAll("[data-walk]").forEach((b) => (b.onclick = () => playWalk(shown.find((g) => g.title === b.dataset.walk))));
   const q = app.querySelector("#help-q");
