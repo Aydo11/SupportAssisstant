@@ -88,7 +88,7 @@ export function livePage(app, ctx) {
       ${pcard ? `<button type="button" class="lv-cap lv-tool" data-tool="lv-about-on" aria-pressed="false">${icon("person")}<span>About ${esc(first)}</span></button>` : ""}
       <button type="button" class="lv-cap" data-tool-tasks>${icon("list")}<span>All tasks</span></button>
       <button type="button" class="lv-cap lv-tool" data-tool="lv-voice-on" aria-pressed="false">${MIC}<span>Voice commands</span></button>
-      <button type="button" class="lv-cap" data-lw-help>${icon("info")}<span>Help</span></button>`;
+      <button type="button" class="lv-cap" data-lw-help>${icon("warn")}<span>Message my manager</span></button>`;
   app.innerHTML = `<div class="live${TALK ? " lv-talk" : ""}" id="live">
     <header class="lv-top"><a class="icon-btn" href="#/prep/${esc(r.id)}" aria-label="Back to Get ready">${icon("back")}</a>
       <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub" id="lv-sub">${esc([tf.title, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>

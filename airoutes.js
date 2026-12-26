@@ -409,7 +409,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
           : scope.flatMap((x) => itemsFor(x, today)).filter((i) => t || i.level === 0);
         const label = { unseen: "not been seen for over 7 days", riskgaps: "a risk of 5 or more with no plan", overdue: t ? "overdue or needing attention" : "urgent" }[pick.intent];
         out.reply = rows.length ? `${rows.length} ${rows.length === 1 ? "item" : "items"} ${t ? `on ${first}'s file` : "across your residents"}: ${label}. ${rows.slice(0, 3).map((i) => `${t ? "" : `${i.r.name}: `}${i.text}`).join(". ")}.`
-          : `Nothing ${t ? `on ${first}'s file ` : ""}is ${label} right now.`;
+          : pick.intent === "unseen" ? `${t ? `${first} has` : "Everyone has"} been seen in the last 7 days.` : pick.intent === "riskgaps" ? `Every risk of 5 or more ${t ? `on ${first}'s file ` : ""}has a plan.` : `Nothing ${t ? `on ${first}'s file ` : ""}is ${label} right now.`;
         out.links = rows.slice(0, 30).map((i) => link(`${i.r.name} · ${i.kind}`, i.href, i.text));
       } else if (pick.intent === "riskcheck") {
         // Every risk on the file, from code: plan for 5+, plan under 12 months old, worked on in the last 2 weeks.
