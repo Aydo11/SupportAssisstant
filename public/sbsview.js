@@ -40,13 +40,15 @@ export function openGuidance({ api, r, first, onCall = "", topic = "", toast, on
 
 // ---- What we said we would do ----
 // list: promises() in sidebyside.js. Done, or a new date and why, or not needed and why. Not answered: it stays on the list.
+// fold: on Get ready each one is a single line, and a tap opens its buttons.
 export const latePill = (x) => { const n = lateBy(x.due, today()); return n ? `<span class="vs-pill red">Late by ${n} day${n === 1 ? "" : "s"}</span>` : ""; };
-export const promiseHtml = (list, saved, first, nextVisit = "") => `<ul class="sbs-prs">${list.map((x) => { const k = x.i, s = saved[`fu-s${k}`] || (saved[`fu-d${k}`] ? "open" : "");
-  return `<li data-pr="${k}"><b id="pr-t${k}">${esc(x.text)}</b><div class="vs-meta"><span>${esc(x.who)}${x.due ? ` · by ${esc(dayWords(x.due))}` : " · no date"}</span>${latePill(x)}</div>${x.moved ? `<div class="muted">Moved before: ${esc(x.moved)}</div>` : ""}
-    <div class="chips tap" role="group" aria-labelledby="pr-t${k}">${[["done", "Done"], ["open", "New date"], ["dropped", "Not needed now"]].map(([v, l]) => `<button type="button" class="chip" data-prs="${v}" aria-pressed="${s === v}">${l}</button>`).join("")}</div>
+const SAID = { done: "Done", open: "New date", dropped: "Not needed now" };
+export const promiseHtml = (list, saved, first, nextVisit = "", fold = false) => `<ul class="sbs-prs" data-no-boxai>${list.map((x) => { const k = x.i, s = saved[`fu-s${k}`] || (saved[`fu-d${k}`] ? "open" : "");
+  return `<li data-pr="${k}">${fold ? "<details><summary><span>" : ""}<b id="pr-t${k}">${esc(x.text)}</b>${fold ? " " : ""}<span class="vs-meta"><span>${esc(x.who)}${x.due ? ` · by ${esc(dayWords(x.due))}` : " · no date"}</span>${latePill(x)}${fold ? `<span class="vs-pill green" data-prd${SAID[s] ? "" : " hidden"}>${SAID[s] ?? ""}</span></span></span></summary>` : "</span>"}${x.moved ? `<div class="muted">Moved before: ${esc(x.moved)}</div>` : ""}
+    <div class="chips tap" role="group" aria-labelledby="pr-t${k}">${Object.entries(SAID).map(([v, l]) => `<button type="button" class="chip" data-prs="${v}" aria-pressed="${s === v}">${l}</button>`).join("")}</div>
     <div data-prm="done"${s === "done" ? "" : " hidden"}><label for="fu-c${k}">What did you find out? <span class="muted">(optional)</span></label><input id="fu-c${k}" name="fu-c${k}" maxlength="300" placeholder="e.g. The kitchen is free Tue and Thu from 5pm" value="${esc(saved[`fu-c${k}`] ?? "")}"></div>
     <div data-prm="open"${s === "open" ? "" : " hidden"}>${dateField({ id: `fu-d${k}`, label: "New date", value: saved[`fu-d${k}`] ?? "", other: "Pick a date…", rule: (iso) => (iso < today() ? "Pick today or a later date." : ""), chips: [["Tomorrow", addDays(today(), 1)], ["In a week", addDays(today(), 7)], ["Next visit", nextVisit]].filter(([, v], i, all) => v && all.findIndex((y) => y[1] === v) === i).map(([label, value]) => ({ label, value })) })}</div>
-    <div data-prm="why"${s === "open" || s === "dropped" ? "" : " hidden"}><label for="fu-r${k}">Why? ${esc(first)} can hear this.</label><input id="fu-r${k}" name="fu-r${k}" maxlength="300" placeholder="e.g. The housing team was closed" value="${esc(saved[`fu-r${k}`] ?? "")}"></div></li>`; }).join("")}</ul>`;
+    <div data-prm="why"${s === "open" || s === "dropped" ? "" : " hidden"}><label for="fu-r${k}">Why? ${esc(first)} can hear this.</label><input id="fu-r${k}" name="fu-r${k}" maxlength="300" placeholder="e.g. The housing team was closed" value="${esc(saved[`fu-r${k}`] ?? "")}"></div>${fold ? "</details>" : ""}</li>`; }).join("")}</ul>`;
 export function wirePromises(el, saved, onChange = () => {}) {
   wirePickers(el, (id, v) => { saved[id] = v; saved.store(); onChange(); });
   el.querySelectorAll("[data-pr]").forEach((li) => { const k = li.dataset.pr, set = (key, v) => { saved[key] = v; saved.store(); };
@@ -54,6 +56,7 @@ export function wirePromises(el, saved, onChange = () => {}) {
       set(`fu-s${k}`, v); if (v !== "open") set(`fu-d${k}`, "");
       li.querySelectorAll("[data-prs]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.prs === v)));
       li.querySelectorAll("[data-prm]").forEach((x) => (x.hidden = !(x.dataset.prm === v || (x.dataset.prm === "why" && ["open", "dropped"].includes(v)))));
+      const pill = li.querySelector("[data-prd]"); if (pill) { pill.hidden = !v; pill.textContent = SAID[v] ?? ""; }
       onChange(); }));
     li.querySelectorAll(`#fu-c${k},#fu-r${k}`).forEach((i) => i.addEventListener("input", () => { set(i.id, i.value); onChange(); })); });
 }

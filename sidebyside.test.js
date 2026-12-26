@@ -72,12 +72,12 @@ test("something got in the way becomes our job, in place of the same goal again"
   const live = { agree: { text, who: "Our service", owner: "Sam Lee", due: "2026-12-12", barrier: "the kitchen is always full", of: "Cook one meal" } };
   assert.ok(keepTypedStep(live)); assert.equal(live.next[0].who, "Sam Lee (our service)");
   const patch = writeUpFill({}, { steps: [{ title: "Cook" }], live: { ...live, out: { 0: { s: "not", how: "blocked", why: "Kitchen full" } } }, first: "Dee", me: "Jo Bloggs" });
-  assert.deepEqual([patch.n0, patch.w0, patch.barriers[text]], [text, "Sam Lee (our service)", { why: "the kitchen is always full", of: "Cook one meal" }]);
-  const [f] = followUpsFrom([OPEN[0]], { "fu-s0": "no", barriers: patch.barriers }, [], () => "q", [{ text }]);
+  assert.deepEqual([patch.n0, patch.w0, patch.stopped[text]], [text, "Sam Lee (our service)", { why: "the kitchen is always full", of: "Cook one meal" }]);
+  const [f] = followUpsFrom([OPEN[0]], { "fu-s0": "no", stopped: patch.stopped }, [], () => "q", [{ text }]);
   assert.equal(f.to, text);
   const r = dee([note("a", "2026-12-01", { nextSteps: [OPEN[0]] }), note("b", "2026-12-08", { followUps: cleanFollowUps([f]), nextSteps: [{ text, who: "Sam Lee (our service)", due: "2026-12-12" }] })]);
   assert.deepEqual(openItems(r).map((x) => x.text), [text]);
-  assert.equal(followUpsFrom([OPEN[0]], { "fu-s0": "no", barriers: patch.barriers }, [], () => "q", [])[0].to, undefined, "taken off in the write-up: theirs stays on the list");
+  assert.equal(followUpsFrom([OPEN[0]], { "fu-s0": "no", stopped: patch.stopped }, [], () => "q", [])[0].to, undefined, "taken off in the write-up: theirs stays on the list");
 });
 
 test("what matters: only from what they said today, blank stays blank, and their words are theirs", () => {

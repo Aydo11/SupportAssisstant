@@ -49,9 +49,9 @@ const ANSWER = { done: "worked", partly: "partly", no: "blocked", changed: "chan
 const STATUS = ["done", "partly", "no", "open", "dropped"];
 export const answerOf = (f) => (FROM[f?.answer] ? f.answer : FROM[f?.status] ? f.status : ""); // "changed" or "worked" sent as the status is read the same
 // Every open step with its answer, for the note. asked(x): the question that was asked about it, so their own words go with it.
-// steps: what was agreed today. A step that something got in the way of, turned into our job (saved.barriers), is replaced by it (to), so they are not set the same goal again.
+// steps: what was agreed today. A step that something got in the way of, turned into our job (saved.stopped), is replaced by it (to), so they are not set the same goal again.
 export function followUpsFrom(open = [], saved = {}, answers = [], asked = () => "", steps = []) {
-  return open.map((x, n) => { const i = x.key ?? n, to = saved[`fu-s${i}`] === "no" && steps.find((y) => saved.barriers?.[y.text]?.of === x.text)?.text; const s = saved[`fu-s${i}`] || "open", due = s === "open" && isDay(saved[`fu-d${i}`]) ? saved[`fu-d${i}`] : "", q = asked(x), words = q && t(answers.find((a) => a.q === q)?.a);
+  return open.map((x, n) => { const i = x.key ?? n, to = saved[`fu-s${i}`] === "no" && steps.find((y) => saved.stopped?.[y.text]?.of === x.text)?.text; const s = saved[`fu-s${i}`] || "open", due = s === "open" && isDay(saved[`fu-d${i}`]) ? saved[`fu-d${i}`] : "", q = asked(x), words = q && t(answers.find((a) => a.q === q)?.a);
     const answer = asked(x) ? ANSWER[s] : ""; // theirs to answer; our own promises are only ticked done
     return { text: x.text, from: x.from, status: s === "changed" ? "dropped" : STATUS.includes(s) ? s : "open", cameOf: t(saved[`fu-c${i}`]), reason: s === "changed" ? words || "" : s === "dropped" || due ? t(saved[`fu-r${i}`]) : "", ...(answer && { answer }), ...(due && { due }), ...(words && { words }), ...(to && { to }), ...(x.card && { card: x.card }) }; });
 }

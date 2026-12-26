@@ -569,3 +569,30 @@ body:has(.lv-doing) .toasts{top:auto;bottom:calc(136px + env(safe-area-inset-bot
 /* Agree what's next, How it felt and the safeguarding question: the step card, with their boxes under it (beside it on a laptop). */
 .sn-form{padding-top:14px}.live.lv-talk .sn-form #ag-more .label{margin-top:14px}
 @media (min-width:1024px){.sn.sn-own{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:0 32px}.sn-own .sn-form{padding-top:0}}
+/* ---------- Side by Side (sbsview.js): guidance, how they want to do it, what we said we would do, someone else's view ---------- */
+/* Only Pause and get guidance stays at the top of a visit; Ask the AI is in Help on a step and on the bar for a question. */
+html body:has(.live) .asst-fab.asst-fab:not([hidden]){display:none!important}
+@media (max-width:599px){.live .sbs-long{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.live .lv-worry span::first-letter{text-transform:uppercase}}
+.sbs-dlg h2:focus{outline:0}.sbs-dlg .sl-guide{margin-top:0}
+.sbs-dlg .sl-who .btn{background:var(--card);color:var(--brand-text);border:1px solid var(--line-strong);box-shadow:none} /* one filled button: Go back */
+.sbs-note{display:grid;gap:10px;padding:14px 16px;border-radius:var(--radius);background:var(--soft)}.sbs-note p{margin:0}.sbs-note .btn{justify-self:start}
+/* How do you want to do this one? On the step's dark panel, and on the plain card of the other look. */
+.sbs-lvl{margin-top:14px}.sbs-lvl .seg button{min-height:48px;padding:4px 6px;font-size:15px;line-height:1.2}.sbs-how{margin:8px 0 0;font-size:16px;line-height:1.45}
+.live.lv-talk .sn-now .sbs-lvl .label{margin:0 0 6px;font:600 14px/1.4 var(--font);color:rgb(255 255 255/.88)}.sn-now .sbs-lvl .muted{color:rgb(255 255 255/.8)}
+.sn-now .seg{background:rgb(255 255 255/.14)}.sn-now .seg button{background:none;color:#fff}.sn-now .seg button[aria-pressed=true]{background:#fff;color:color-mix(in srgb,var(--btn) 62%,#06140b);font-weight:700}
+/* What we said we would do */
+.sbs-prs{list-style:none;margin:0;padding:0;display:grid}.sbs-prs>li{display:grid;gap:8px;min-width:0;padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}.sbs-prs>li:first-child{border-top:0;padding-top:4px}
+.sbs-prs [data-prm]{display:grid;gap:6px}.sbs-prs [data-prm][hidden]{display:none}.sbs-prs .vs-meta{margin-top:2px}.sbs-prs :is(input,.chip){min-height:48px}
+.gr-brief .sbs-prs>li{padding:0}.gr-brief details>summary{min-height:50px;padding:8px 0;cursor:pointer}.gr-brief details[open]{display:grid;gap:8px;padding-bottom:12px}
+.gr-brief{max-width:820px;display:grid;gap:12px;margin:0 0 12px}.gr-brief h2{margin:0}.gr-br h3{margin:0;font:600 14px/1.5 var(--font);color:var(--muted)}.gr-br p{margin:0 0 2px;overflow-wrap:anywhere}
+.vs-focusbox .gr-good{margin:4px 0 0;padding:0;border:0}.gr-goes p{margin:0 0 6px}.gr-goes h3{margin:0 0 6px}
+/* Something got in the way: offer to make it our job */
+.sbs-bar{margin-top:10px;padding:12px 14px;border-radius:14px;background:var(--amber-soft);color:var(--amber-ink)}.sbs-bar p{margin:0 0 8px}
+.live .sbs-bar .btn{min-height:48px;background:var(--card)}
+.live .sbs-mat summary span{min-width:0;overflow-wrap:anywhere}.st-now{margin:8px 0}#st-lib:empty{display:none}#st-lib{padding:10px 0}#st-lib p{margin:4px 0}
+.sbs-oth{list-style:none;margin:0;padding:0;display:grid;gap:8px}.sbs-oth li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--soft)}.sbs-oth span{min-width:0;overflow-wrap:anywhere}
+.live .sbs-prs .dp{padding:0;margin:0}
+.live.lv-talk .dp>*{margin-left:0}
+#rb-more:not([hidden]){display:grid;gap:8px;justify-items:stretch}#rb-more .btn{justify-self:start}
+/* What the keyboard lands on is never under the bar at the bottom. */
+html:has(.vs-bar){scroll-padding:80px 0 120px}@media (max-width:599px){html:has(.vs-bar){scroll-padding-bottom:130px}}

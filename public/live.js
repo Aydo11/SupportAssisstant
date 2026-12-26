@@ -145,7 +145,7 @@ export function carryAsks(i = {}, { first = "They", worker = "", nextSession = "
   const planned = new Set(steps.flatMap((x) => words(x.text))), out = [];
   for (const l of i.stepResults ?? []) {
     const title = String(l).match(UNFINISHED)?.[1]?.replace(/^one small step:\s*/i, "").trim().replace(/^./, (c) => c.toUpperCase());
-    if (title && !words(title).some((w) => planned.has(w))) out.push({ prompt: "unfinished", basis: title, text: `Try again: ${title}`, who: worker ? `${first} and ${worker}` : first, due: nextSession });
+    if (title && !words(title).some((w) => planned.has(w)) && !steps.some((x) => String(x.text ?? "").toLowerCase().includes(title.toLowerCase()))) out.push({ prompt: "unfinished", basis: title, text: `Try again: ${title}`, who: worker ? `${first} and ${worker}` : first, due: nextSession });
   }
   const typed = [...typedWords(i), ...cleanOthers(i.others).map((o) => o.words)], worry = i.safeguarding === "concern" ? String(i.safeguardingNote ?? "").trim() || "a concern was raised today" : worryLines(typed)[0], meds = typed.join("\n").split(/(?<=[.!?])\s+|\n+/).find((x) => NEW_MEDS.test(x));
   const soon = i.date && steps.some((x) => x.due && x.due <= addDays(i.date, 3) && me && String(x.who ?? "").toLowerCase().includes(me));
@@ -236,7 +236,7 @@ function fillFrom(draft, { steps, live, first, me, mode = "In Person", risk = ""
   // A box still holding the app's own suggestion (nSuggested) is not the worker's: a step agreed later replaces it.
   for (const k of ["matters", "helped"]) if (String(live.agreed?.[k] ?? "").trim() && !has(k)) patch[k] = live.agreed[k].trim(); // their words
   const got = (live.next ?? []).filter((x) => x.barrier || x.of); // what got in the way, and the step it stopped: kept with the step it became
-  if (got.length) patch.barriers = { ...(draft.barriers ?? {}), ...Object.fromEntries(got.map((x) => [x.text.trim(), { why: x.barrier ?? "", of: x.of ?? "" }])) };
+  if (got.length) patch.stopped = { ...(draft.stopped ?? {}), ...Object.fromEntries(got.map((x) => [x.text.trim(), { why: x.barrier ?? "", of: x.of ?? "" }])) };
   const agreed = (live.next ?? []).filter((x) => String(x.text ?? "").trim()).slice(0, MAX_NEXT), rows = [...Array(MAX_NEXT).keys()];
   const typed = rows.some((i) => has(`n${i}`) && !(draft.nSuggested ?? []).includes(has(`n${i}`)));
   if (agreed.length && !typed) {

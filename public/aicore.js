@@ -246,7 +246,7 @@ export function elabInput({ name = "the resident", kind, label = "", ask = "", t
 // r: the resident with all notes; week: this week of the plan ({ n, title, outcome }) or null.
 const DRAFT_BOXES = { sum: "What you did together", rdid: "What they did themselves", outcome: "What came out of it", ostat: "Is it finished", barriers: "What got in the way", words: "Their words (exact)", presented: "How they seemed", home: "Their room", pnote: "Anything new", sgnote: "Safeguarding worry", proof: "Proof" };
 const BOX_OF = { did: "sum", resident: "rdid", outcome: "outcome", barriers: "barriers", home: "home", seemed: "pnote", safeguarding: "sgnote" };
-const STEP_STATE = { done: "done", partly: "partly done", no: "not done", dropped: "dropped" };
+const STEP_STATE = { done: "done", partly: "partly done", no: "not done", dropped: "dropped", changed: "they changed their mind" };
 export function sessionFacts({ r, prep = null, session = null, draft = {}, week = null, kind = "", label = "", text = "" }) {
   const cut = (x, n = 300) => { const t = String(Array.isArray(x) ? x.join(", ") : x ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
   const out = [], open = openItems(r), own = String(text).trim();

@@ -159,7 +159,7 @@ export async function guideCard(el, { api, r, first, draft, toast, open = [], on
   let g = r.prep?.guide, onCall = "";
   try { onCall = (await api("/api/settings")).onCall ?? ""; } catch {}
   // Last time's next steps, with what the worker ticked on Get ready (Done, Partly, Not done).
-  const steps = () => open.slice(0, 3).map((x, i) => ({ text: x.text, status: { done: "done", partly: "partly", no: "not done", dropped: "not done" }[document.querySelector(`[name="fu-s${i}"]:checked`)?.value] ?? "" }));
+  const steps = () => open.slice(0, 3).map((x, i) => ({ text: x.text, status: { done: "done", partly: "partly", no: "not done", dropped: "not done", changed: "changed their mind" }[document.querySelector(`[name="fu-s${i}"]:checked`)?.value] ?? "" }));
   const draw = () => {
     if (g) onReady?.(g);
     const head = `<div class="row between"><h2>${icon("map", 20)} Session guide</h2>${g ? `<span class="pill soft">${g.steps.length} steps</span>` : ""}</div>`;

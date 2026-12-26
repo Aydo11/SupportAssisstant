@@ -2185,7 +2185,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     draft.suggested.push(...carryAsks(draft.input, { first, worker: b.worker || r.worker, nextSession: nextVisitDate(view(r), sess.date), steps: [...(b.nextSteps || []), ...draft.suggested], was: s.draft?.suggested })); // unfinished things, and who checks on them soon
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
     draft.rmsOnly = rmsOnly(note.rmsDetails, note.sections, [note.nextStep, ...(b.nextSteps || []).map((x) => `${x.text} ${x.who}`), ...(b.answers || []).map((a) => a.q)].join(" ")); // lines only in the full note: shown to check, so both copies say the same
-    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: [...typedWords(b), ...Object.values(b.agreed ?? {})], typed: [...typedWords(b), ...Object.values(b.agreed ?? {}), String(b.residentDid ?? "")], today: `${JSON.stringify(b)} ${r.name} ${s.prep?.choice?.title ?? ""} ${(r.goals ?? []).map((g) => g.text ?? g).join(" ")}`, sources: `${input}\n${todayIso()}`,
+    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: [...typedWords(b), ...Object.values(b.agreed ?? {})], typed: [...typedWords(b), ...Object.values(b.agreed ?? {}), ...b.others.map((o) => o.words), String(b.residentDid ?? "")], asked: (b.answers || []).map((a) => String(a?.q ?? "")), today: `${JSON.stringify(b)} ${r.name} ${s.prep?.choice?.title ?? ""} ${(r.goals ?? []).map((g) => g.text ?? g).join(" ")}`, sources: `${input}\n${todayIso()}\n${b.others.length ? `${OTHERS_HEAD}: ${b.others.map(otherLine).join(" ")}` : ""}`,
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
     // What the worker already answered about a worry in this visit stays when the note is written again (added by code, never the AI).
     if (s.draft?.worryAnswers?.length) {
@@ -2748,6 +2748,19 @@ const ANSWER = { outcome: ["What came out of it", "replace"], proof: ["Proof", "
 routes["POST /api/draft/answer"] = async (r, b) => {
   const d = state(r.id).draft, [heading, how, field = b.key] = ANSWER[b.key] ?? [];
   if (!d) bad("There is no draft note to change.");
+  // Read back, and the tenant puts their own words right: the exact old words are swapped wherever the note has them.
+  if (["words", "matters", "helped"].includes(b.key)) {
+    const box = b.key === "words" ? d.input : (d.input.agreed ??= {}), was = String(box[b.key] ?? "").trim().replace(/^["“]([^"“”]*)["”]$/, "$1"), now = String(b.text ?? "").replace(/["“”]/g, "'").replace(/\s+/g, " ").trim().slice(0, 1000);
+    if (!now) bad("Type their words first.");
+    const old = [was, was.replace(/["“”]/g, "'")].find((x) => x && d.note.sections.some((s) => s.text.includes(x)));
+    if (!old) bad("The note does not have those words exactly. Change them in the parts above, then write the note again.");
+    const swap = (x) => String(x ?? "").split(old).join(now);
+    for (const s of d.note.sections) s.text = swap(s.text);
+    for (const k of ["crmSummary", "rmsDetails"]) d.note[k] = swap(d.note[k]);
+    box[b.key] = now; d.auditStale = true;
+    refreshPattern(r, d); await auditDraft(r, d); save();
+    return d;
+  }
   if (!heading) bad("Unknown part of the note.");
   const text = String(b.text ?? "").replace(/\s+/g, " ").trim().slice(0, 1000);
   if (!text) bad("Type your answer first.");

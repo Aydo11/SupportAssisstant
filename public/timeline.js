@@ -274,10 +274,10 @@ export function keepTold(note, safeguardingNote) {
 // and no sentence is copied from an earlier note. Returns the problems found.
 // today: everything given for this visit, taps too. A repeated sentence is copying when the worker typed it, or when it is mostly not from today
 // (the AI brought it from an old note). The app's own set sentences ("No proof was saved…", "Their room was clean and tidy.") are neither.
-export function rmsProblems(text, { answers = [], sources = "", earlier = [], today = null, typed: own = answers }) {
+export function rmsProblems(text, { answers = [], sources = "", earlier = [], today = null, typed: own = answers, asked = [] }) {
   const quotes = [...String(text ?? "").matchAll(/"([^"]+)"|“([^”]+)”/g)].map((m) => m[1] ?? m[2]);
   const known = datesIn(sources), typed = phrases5(own.join("\n")), given = new Set(norm(`${today} ${RMS_SAID}`).split(" ")),
-    copied = repeatedSentence(text, earlier, today === null ? undefined : (x) => { const key = norm(x).split(" ").filter((k) => k.length > 3 && !RMS_STOP.has(k)); return [...phrases5(x)].some((p) => typed.has(p)) || key.filter((k) => !given.has(k)).length > key.length / 2; });
+    copied = repeatedSentence(text, earlier, today === null ? undefined : (x) => { if (asked.some((q) => norm(q).includes(norm(x)))) return false; /* a question asked again today is not a copied line */ const key = norm(x).split(" ").filter((k) => k.length > 3 && !RMS_STOP.has(k)); return [...phrases5(x)].some((p) => typed.has(p)) || key.filter((k) => !given.has(k)).length > key.length / 2; });
   const cut = (t) => (t.length > 90 ? `${t.slice(0, 90)}…` : t);
   return [...quotes.filter((q) => !answers.some((a) => String(a ?? "").includes(q))).map((q) => `The note quotes "${cut(q)}", but that is not in what the resident said: check their words in Questions, then write the note again.`),
     ...[...datesIn(text)].filter(([k]) => !known.has(k)).map(([, raw]) => `The note mentions ${raw}, but that date is not in the session or the file: check the dates, then write the note again.`),
@@ -663,7 +663,7 @@ const LAST = /\blast time\b|\bwere going to\b|\bwe agreed\b/i;
 export const sameStep = (carriedQ, prepQ) => LAST.test(prepQ) && [...keyWords(carriedQ)].filter((w) => keyWords(prepQ).has(w)).length >= 2;
 function allQuestions(open, questions, first) {
   const every = open;
-  if (first) { const ours = new Set(promises(open, first).map((x) => x.i)); open = open.filter((_, i) => !ours.has(i)); } // what we said we would do has its own screen: never asked as if it were theirs
+  if (first) { const ours = new Set(promises(open, first).map((x) => x.i)); open = open.filter((x, i) => !ours.has(x.key ?? i)); } // what we said we would do has its own screen: never asked as if it were theirs
   const fu = [...new Set([...open.filter((x) => x.ask), ...open.filter((x) => !x.ask)].slice(0, 3).map((x) => askAbout(x, first)).filter(Boolean))], own = fu.filter((t) => t !== GENERIC); // a shared activity's own follow-up first
   const all = questions.filter((q) => q?.text && !every.some((x) => q.text.includes(x.text)) && ![...own, ...every.map((x) => askAbout(x, first))].some((t) => sameStep(t, q.text))), lead = all.filter((q) => q.forRisk === SINCE_Q), prep = all.filter((q) => q.forRisk !== SINCE_Q);
   const order = [...lead, ...own.slice(0, 2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(0, 1), ...own.slice(2).map((text) => ({ text, forRisk: "Last time's next step" })), ...prep.slice(1),
