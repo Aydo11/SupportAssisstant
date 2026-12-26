@@ -29,6 +29,14 @@ export function chooseFlow(act, k) {
   if (FLOWS[k]) { (act.flows ??= []).includes(k) || act.flows.push(k); stateOf(act, k); }
   return act;
 }
+// Opened just to look: nothing entered, so it is not something they did today.
+export function dropUntouched(act = {}) {
+  const same = (k) => JSON.stringify(act.data?.[k] ?? {}) === JSON.stringify(FLOWS[k]?.init?.() ?? {});
+  const gone = (act.flows ?? []).filter((k) => FLOWS[k] && !act.checked?.[k] && same(k));
+  if (!gone.length) return;
+  act.flows = act.flows.filter((k) => !gone.includes(k));
+  if (gone.includes(act.flow)) { act.flow = ""; act.view = "choose"; }
+}
 // Goals for "What would make today useful?": the ones that fit today's focus or their risks first (the first is the featured card). Always all of them.
 // picked: activity ids chosen for today's focus (Write your own): first, practice games too.
 export function goalsFor(focus = "", risks = [], picked = []) {

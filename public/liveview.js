@@ -33,6 +33,8 @@ import { adviceFor, adviceHtml, aiAdviceHtml, aiWorthAsking } from "/advice.js";
 import { viewAttrs } from "/viewer.js";
 import { setTalk, isTalk, noteParts, noteHtml, missing, missHtml, ready, threadHtml, whenLine } from "/talk.js"; // Talk and Note: unless this device chose the older look
 import { phrasesFor, resultPhrases, nextPhrases, tapPhrase, chipsHtml, hasGap, withoutGaps, GAP } from "/phrases.js"; // words to tap, so there is less to type
+import { interpreterLine } from "/personal.js";
+import { dateField, wirePickers } from "/datepick.js";
 import { navOf, navDone, navPlace, wentLine, nextHelp } from "/satnav.js"; // a step one instruction at a time
 import { stepEvents, independence, independenceLine } from "/outcomes.js";
 import { visitStrip } from "/lonework.js"; // lone working: visit end time, I've left safely, and the discreet Help // advice as you go: a short card when an answer, quote or note is saved
@@ -91,7 +93,7 @@ export function livePage(app, ctx) {
       <button type="button" class="lv-cap" data-lw-help>${icon("warn")}<span>Message my manager</span></button>`;
   app.innerHTML = `<div class="live${TALK ? " lv-talk" : ""}" id="live">
     <header class="lv-top"><a class="icon-btn" href="#/prep/${esc(r.id)}" aria-label="Back to Get ready">${icon("back")}</a>
-      <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub" id="lv-sub">${esc([tf.title, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
+      <div class="grow lv-who"><div class="lv-name"><b>${esc(r.name)}</b></div><div class="muted lv-sub" id="lv-sub">${esc([interpreterLine(r), tf.title, r.room].filter(Boolean).join(" · "))}</div><div class="draft-status muted" id="draft-status" role="status"></div></div>
       ${TALK ? `<button type="button" class="lv-cap lv-asst tk-asst" data-ai-on>${SPARK}<span>Ask the AI</span></button>` : ""}
       <button type="button" class="lv-cap lv-worry" data-cap="worry">${icon("warn")}<span>Worried?</span></button>
       <details class="lv-more"><summary class="lv-more-btn" aria-label="Tools: ask the AI, their words, photo, note, materials, guide, voice, skip to the write-up">${icon("more", 22)}<span>Tools</span></summary><div class="lv-more-menu">${TALK ? `<div id="lv-visit"></div>` : ""}
@@ -180,7 +182,7 @@ export function livePage(app, ctx) {
   // The time line (visitline.js): the same one as Get ready and the write-up.
   const total = r.session.signWithinMins || 90, PLAN = VISIT_PLAN.map(([k, , len]) => [k, len]), WRITE = Math.max(10, total - 55);
   const drawTime = () => { const el = $("#lv-time"); if (!el) return;
-    if (TALK) { const m = minutes(L.start, L.end ?? now()); const w = whenLine(tasks[L.at], tasks, m > 180 ? null : m); $("#lv-sub").textContent = L.end ? `Finished, ${m} min` : doing(tasks[L.at]) ? w.replace(/, \d+ of \d+/, "") : w; } // on a task the card counts, so the header doesn't
+    if (TALK) { const m = minutes(L.start, L.end ?? now()); const w = whenLine(tasks[L.at], tasks, m > 180 ? null : m); $("#lv-sub").textContent = L.end ? `Finished, ${m} min` : (interpreterLine(r) && `${interpreterLine(r)} · `) + (doing(tasks[L.at]) ? w.replace(/, \d+ of \d+/, "") : w); } // on a task the card counts, so the header doesn't
     const cur = L.end ? "write" : stageOf(tasks[L.at]), p = !L.end && tasks[L.at]?.kind !== "safe" && visitPace(L.start, now(), r.session.signWithinMins, cur);
     el.innerHTML = visitLine({ m: minutes(L.start, L.end ?? now()), start: L.start, cur, total, ended: !!L.end, pace: p && (p.closingNow || !p.activity) ? p : null });
     el.title = `Started ${hm(L.start)}${L.end ? `, finished ${hm(L.end)}` : ""}`; };
@@ -291,7 +293,8 @@ export function livePage(app, ctx) {
         ${L.next.length ? `<ol class="ag-list">${L.next.map((x, n) => `<li><b>${esc(x.text)}</b><span class="muted">${esc(x.who || "who?")} · ${esc(x.due ? dayWords(x.due) : "when?")} · ${esc(x.idea === "theirs" ? `${first}'s idea` : IDEAS[x.idea] ?? "")}${x.size ? ` · ${esc(SIZES[x.size] ?? "")}` : ""}</span><button type="button" class="btn ghost sm" data-ag-del="${n}" aria-label="Remove next step ${n + 1}">Remove</button></li>`).join("")}</ol>` : ""}
         ${L.next.length < 3 ? `<label class="label" for="ag-text">What will happen?</label><div class="lv-in"${TALK ? " data-no-boxai" : ""}><textarea id="ag-text" rows="2" placeholder="e.g. Post the form to the council and keep the receipt">${esc(pend.text ?? "")}</textarea>${micBtn("ag-text", "Say the next step")}</div>${TALK ? chipsHtml([...L.at ? backSteps() : [], ...nextPhrases(first)], "ag-text", pend.text, { only: true, show: 5 }) : ""}
         <div id="ag-more"${TALK && !pend.text && !pend.who && !pend.due ? " hidden" : ""}><div class="label" id="ag-who-l">Who does it?</div><div class="chips tap" role="group" aria-labelledby="ag-who-l">${chips("who", CHIPS.who(first, me))}</div>
-        <div class="label" id="ag-due-l">By when?</div><div class="chips tap" role="group" aria-labelledby="ag-due-l">${chips("due", CHIPS.when.map(([l, d]) => [l, whenChip(d, today(), nextVisit)]).filter(([, v], i, all) => v && all.findIndex((y) => y[1] === v) === i) /* In a week and Next visit can be the same day: one chip, or both light up */)}</div>
+        ${dateField({ id: "ag-due", label: "By when?", value: pend.due ?? "", other: "Pick a date…", rule: (iso) => (iso < today() ? "Pick today or a later date." : ""),
+          chips: CHIPS.when.map(([label, d]) => ({ label, value: whenChip(d, today(), nextVisit) })).filter((x, i, all) => x.value && all.findIndex((y) => y.value === x.value) === i) /* In a week and Next visit can be the same day: one chip, or both light up */ })}
         <div class="label" id="ag-idea-l">Whose idea?</div><div class="chips tap" role="group" aria-labelledby="ag-idea-l">${chips("idea", Object.entries(IDEAS).map(([k2, w]) => [k2 === "theirs" ? `${first}'s idea` : w, k2]))}</div>
         <div class="label" id="ag-size-l">How big a step? <span class="muted">(optional)</span></div><div class="chips tap" role="group" aria-labelledby="ag-size-l">${chips("size", Object.entries(SIZES).map(([k2, w]) => [w, k2]))}</div>
         <button type="button" class="btn ghost" id="ag-add">Add this step</button><div class="muted" role="status" id="ag-msg"></div></div>` : `<div class="muted">That's 3: enough for one visit.</div>`}`);
@@ -616,6 +619,7 @@ export function livePage(app, ctx) {
     L.agree ??= {};
     body.querySelectorAll("[data-ag]").forEach((b) => (b.onclick = () => { const k = b.dataset.ag; L.agree[k] = L.agree[k] === b.dataset.v ? "" : b.dataset.v; store(); buzz();
       body.querySelectorAll(`[data-ag="${k}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.v === L.agree[k]))); }));
+    wirePickers(body, (id, v) => { if (id === "ag-due") { L.agree.due = v; store(); buzz(); } });
     $("#ag-text")?.addEventListener("input", (e) => { L.agree.text = e.target.value; if (L.agree.text.trim()) $("#ag-more").hidden = false; store(); }); // who, when and whose idea are asked once there is a step
     $("#ag-add")?.addEventListener("click", () => { const a = L.agree;
       if (gapIn("#ag-text")) return;

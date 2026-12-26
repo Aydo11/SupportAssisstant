@@ -177,6 +177,13 @@ test("server: a concern sent in the app is in the note as recorded, and a safegu
   assert.match(ans.json.input.safeguardingNote, /seemed scared of his mate Told Sam Patel at 15:10/);
   const after = (await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === "robin").flags;
   assert.ok(!after.some((f) => f.noteId === "draft" && f.type === "safeguarding" && f.status === "open"), "answered: no safeguarding must-fix comes back");
+  // Written again from the page, which does not hold that answer: it stays in the note and on the record.
+  const again = await call("jo.bloggs", "/api/write", { id: "robin", safeguarding: "concern", safeguardingNote: "Bruise on his arm, seemed scared of his mate", presented: ["Anxious"], home: "Clean and tidy", residentDid: "Showed me the letter", barriers: "None",
+    start: "10:00", duration: "45 minutes", how: "In Person", location: "Resident's room", present: "Robin and Jo Bloggs", risks: ["Money and rent"], words: "I'm ok", summary: "Read the council letter together and rang the council about the arrears.", outcome: "Payment plan agreed", answers: [],
+    nextSteps: [{ text: "Ring the council back", due: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), who: "Jo Bloggs" }] });
+  assert.equal(again.status, 200, again.text);
+  assert.match(JSON.stringify(again.json.note), /Told Sam Patel at 15:10/);
+  assert.match(again.json.input.safeguardingNote, /scared of his mate Told Sam Patel at 15:10/);
 });
 
 test("server: No worries tapped over danger words: the note is held, and once answered it no longer says there was none", async () => {

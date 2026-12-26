@@ -7,7 +7,7 @@
 // Motion shows cause and effect (a topic opens, a date lands on the card, an action joins What we agreed), 150–250 ms;
 // with reduced motion the same changes show at once, highlighted, and are said in words (the status line).
 import { speak, stopSpeaking } from "/voicebar.js";
-import { FLOWS, PRACTICE, WATCHED, STATUS, FORMAL, CONTACT, OWNERS, GROUPS, NEXT_STEPS, LATER, goalsFor, addCard, newId, pence, money, budgetTotals, moveMoney, billsByDay, readBack, statusWords, notConfirmed, intoNext, isOpen, chooseFlow, stateOf, nextUp, suggested, hasWork, noteLines,
+import { FLOWS, PRACTICE, WATCHED, STATUS, FORMAL, CONTACT, OWNERS, GROUPS, NEXT_STEPS, LATER, goalsFor, addCard, newId, pence, money, budgetTotals, moveMoney, billsByDay, readBack, statusWords, notConfirmed, intoNext, isOpen, chooseFlow, stateOf, dropUntouched, nextUp, suggested, hasWork, noteLines,
   apptPlan, addQuestion, setAmount, boardShares, takeaway, hiddenPrivate, shownTitle } from "/activity.js";
 import { ART, artFor } from "/art.js";
 import { SR, MIC } from "/mic.js";
@@ -343,7 +343,7 @@ export function openActivity(host, ctx) {
   const say = (msg) => { const s = dlg.querySelector("#act-cmsg") ?? dlg.querySelector("#mv-msg"); toast(msg); if (s) s.textContent = msg; const l = dlg.querySelector("#act-say"); if (l) l.textContent = msg; };
   const hide = () => { if (dlg.open) dlg.close(); };
   dlg.addEventListener("cancel", (e) => { if (dlg.querySelector("dialog[open]")) return; e.preventDefault(); hide(); }); // Esc: the discreet exit
-  dlg.addEventListener("close", () => { lis?.rec.abort(); clearInterval(lis?.tick); lis = null; if ("speechSynthesis" in window) speechSynthesis.cancel(); dlg.remove(); ctx.onClose?.(); });
+  dlg.addEventListener("close", () => { lis?.rec.abort(); clearInterval(lis?.tick); lis = null; if ("speechSynthesis" in window) speechSynthesis.cancel(); dlg.remove(); dropUntouched(A); store(); ctx.onClose?.(); });
   // Go to an entry (Read back's Change, a suggestion's card): open whatever hides it, bring it into view, focus it.
   const reach = (sel) => { const el = dlg.querySelector(sel); if (!el) return dlg.querySelector("#act-h")?.focus();
     el.closest("details:not([open])")?.setAttribute("open", ""); el.scrollIntoView({ block: "center", behavior: reduced() ? "auto" : "smooth" });

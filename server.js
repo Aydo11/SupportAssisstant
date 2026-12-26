@@ -2023,8 +2023,9 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     if (s.draft?.worryAnswers?.length) {
       draft.worryAnswers = s.draft.worryAnswers;
       if (s.draft.notConcern) draft.notConcern = s.draft.notConcern;
-      const told = b.safeguarding === "concern" ? [] : draft.worryAnswers.filter((t) => !note.sections.some((x) => x.text.includes(t))); // a concern's answers are in its own note already
+      const told = draft.worryAnswers.filter((t) => !note.sections.some((x) => x.text.includes(t)));
       if (told.length) {
+        if (b.safeguarding === "concern") draft.input.safeguardingNote = [b.safeguardingNote, ...told].filter(Boolean).join(" ");
         const sec = note.sections.find((x) => /^safeguarding/i.test(x.heading));
         if (sec) sec.text = [sec.text, ...told].join(" "); else note.sections.push({ heading: "Safeguarding", text: told.join(" "), source: "worker" });
         for (const k of ["crmSummary", "rmsDetails"]) note[k] = /^Safeguarding: .*$/m.test(note[k]) ? note[k].replace(/^Safeguarding: .*$/m, (l) => [l, ...told].join(" ")) : `${note[k]}\n\nSafeguarding: ${told.join(" ")}`;
@@ -2102,8 +2103,8 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     if (s.draft.audit.rag === "RED") throw Object.assign(new Error("A RED note cannot be approved. Fix the listed items first."), { status: 400 });
     if (!b.signedBy) throw Object.assign(new Error("Sign the note before approving."), { status: 400 });
     b.signedBy = me.name; // their own name goes on it, whatever the page sent
-    const sess = openSession(s), i = s.draft.input, str = (x) => String(x ?? "").trim().slice(0, 300);
-    const nextSteps = agreedSteps({ ...s.draft, input: { nextSteps: Array.isArray(i.nextSteps) ? i.nextSteps : [] } }).map((x) => ({ text: str(x.text), due: isDate(x.due) ? x.due : "", who: str(x.who), idea: ideaOf(x.idea), ...(sizeOf(x.size) && { size: sizeOf(x.size) }), ...(str(x.ask) && { ask: str(x.ask) }) })); // ask: a shared activity's follow-up question
+    const sess = openSession(s), i = s.draft.input, str = (x) => String(x ?? "").trim().slice(0, 300), long = (x) => String(x ?? "").trim().slice(0, 5000); // long: what they said and what the worker wrote, never cut mid-sentence
+    const nextSteps = agreedSteps({ ...s.draft, input: { nextSteps: Array.isArray(i.nextSteps) ? i.nextSteps : [] } }).map((x) => ({ text: long(x.text), due: isDate(x.due) ? x.due : "", who: str(x.who), idea: ideaOf(x.idea), ...(sizeOf(x.size) && { size: sizeOf(x.size) }), ...(str(x.ask) && { ask: str(x.ask) }) })); // ask: a shared activity's follow-up question
     const tenantSig = tenantSigOf(b.tenantSig, i.how), first = r.name.split(" ")[0];
     // Read back to them before they sign: "agreed", or a change they asked for, which the worker makes before signing.
     const rb = b.readBack?.ok ? { ok: true, at: new Date().toISOString() } : str(b.readBack?.change) ? { change: str(b.readBack.change), fixed: !!b.readBack.fixed, at: new Date().toISOString() } : null;
@@ -2122,17 +2123,17 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     s.notes.push({
       date: sess.date, created: today, createdAt: new Date().toISOString(), ...signed(b.signedBy, sess), ...(sess.offlineAt && { recordedOffline: true, recordedOn: sess.offlineAt.slice(0, 10), offlineAt: sess.offlineAt }), worker: b.signedBy, contact: sessionMode(i.how), supportType: sessionType(i.supportType), proof: i.proof || "", text, rag: s.draft.audit.rag, score: s.draft.audit.total, aiAssisted: true,
       title: str(i.title) || clip(str(i.outcome), 70), start: str(i.start), end: str(i.end), location: str(i.location), interpreter: str(i.interpreter), goal: str(i.goal),
-      outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: str(i.outcome),
-      summary: str(i.summary), presented: (Array.isArray(i.presented) ? i.presented : []).map(str).filter(Boolean), safeguarding: str(i.safeguarding), safeguardingNote: str(i.safeguardingNote), // for the next visit's handover
+      outcomeStatus: i.outcomeStatus === "In progress" ? "In progress" : "Outcome achieved", outcomeText: long(i.outcome),
+      summary: long(i.summary), presented: (Array.isArray(i.presented) ? i.presented : []).map(str).filter(Boolean), safeguarding: str(i.safeguarding), safeguardingNote: long(i.safeguardingNote), // for the next visit's handover
       // Kept on their own too, so the note page can show each part (they are also in the signed text and Full Details).
-      present: str(i.present), home: str(i.home), presentedNote: str(i.presentedNote), residentDid: str(i.residentDid), barriers: str(i.barriers),
+      present: str(i.present), home: str(i.home), presentedNote: long(i.presentedNote), residentDid: long(i.residentDid), barriers: long(i.barriers),
       timeOn: (Array.isArray(i.timeOn) ? i.timeOn : []).slice(0, 6).map((t) => ({ what: str(t?.what), mins: Math.max(0, Math.min(600, parseInt(t?.mins, 10) || 0)) })).filter((t) => t.what || t.mins),
       actions: (Array.isArray(i.actions) ? i.actions : []).filter((a) => str(a.text)).map((a) => ({ text: str(a.text), status: ["done", "pending", "failed"].includes(a.status) ? a.status : "done", who: str(a.who) || b.signedBy, when: today })).concat(refActions(i.referrals).map((a) => ({ ...a, who: b.signedBy, when: today }))),
       ...(i.evidence?.length && { evidence: i.evidence }), // told or seen, no file (taps.js), checked in /api/write: never counted as proof
       stepResults: (Array.isArray(i.stepResults) ? i.stepResults : []).slice(0, 20).map(str).filter(Boolean), // the session's step taps, counted by outcomes.js
       checkIn: (Array.isArray(i.answers) ? i.answers : []).filter((a) => str(a?.a)).slice(0, 12).map((a) => ({ q: str(a.q), a: String(a.a).trim().slice(0, 1000) })), // every answer as typed, whatever the note writer left out
-      nextSteps, tenantSig, words: i.wordsKind === "own" ? "" : str(i.words), ...(i.wordsKind === "own" && { ownWords: str(i.words) }), ...(str(i.wordsTranslation) && { wordsTranslation: str(i.wordsTranslation) }), ...(str(i.wentWell) && { wentWell: str(i.wentWell) }),
-      ...((i.felt?.pick in { good: 1, ok: 1, bad: 1 } || str(i.felt?.words)) && { felt: { pick: i.felt.pick in { good: 1, ok: 1, bad: 1 } ? i.felt.pick : "", words: str(i.felt.words) } }), ...(rb && { readBack: rb }), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
+      nextSteps, tenantSig, words: i.wordsKind === "own" ? "" : long(i.words), ...(i.wordsKind === "own" && { ownWords: long(i.words) }), ...(str(i.wordsTranslation) && { wordsTranslation: long(i.wordsTranslation) }), ...(str(i.wentWell) && { wentWell: long(i.wentWell) }),
+      ...((i.felt?.pick in { good: 1, ok: 1, bad: 1 } || str(i.felt?.words)) && { felt: { pick: i.felt.pick in { good: 1, ok: 1, bad: 1 } ? i.felt.pick : "", words: long(i.felt.words) } }), ...(rb && { readBack: rb }), risks: (Array.isArray(i.risks) ? i.risks : []).map(str).filter(Boolean), goals: (Array.isArray(i.goals) ? i.goals : []).map(str).filter(Boolean),
       followUps: (Array.isArray(i.followUps) ? i.followUps : []).map((f) => ({ text: str(f.text), from: str(f.from), status: ["done", "partly", "no", "open", "dropped"].includes(f.status) ? f.status : "open", cameOf: str(f.cameOf), reason: f.status === "dropped" ? str(f.reason) : "" })),
       rms: rmsFields(i, sess, nextSteps, s.draft.note.rmsDetails, b.signedBy),
       // What the worker typed before Elaborate, so an auditor can compare. Label → original text.

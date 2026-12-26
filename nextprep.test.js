@@ -12,8 +12,13 @@ import { focusOptions, forcedCheckIns, withPairs } from "./public/focus.js";
 import { sameAsLast, sameLine, CALL_QUESTIONS } from "./public/welfare.js";
 import { openItems, readyQuestions } from "./public/timeline.js";
 import { runOnce, nextRunning } from "./nextjob.js";
-import { sheetFacts, personalise, pickActivity } from "./public/personal.js";
+import { sheetFacts, interpreterLine, personalise, pickActivity } from "./public/personal.js";
 import { template, checkMaterial, makeMaterial, sheetHtml, sheetBlocks, kindsFor, KINDS } from "./public/material.js";
+
+test("an interpreter on file is spotted however it was written", () => {
+  for (const needs of ["First language Arabic. Wants an interpreter.", "Needs an interpreter: Arabic.", "Needs an interpreter (Arabic).", "Asked for an Arabic interpreter for calls."]) assert.equal(interpreterLine({ documents: { needs } }), "Arabic interpreter", needs);
+  for (const needs of ["First language Arabic. Does not want an interpreter.", "Needs an interpreter: not decided.", "Good reader."]) assert.equal(interpreterLine({ documents: { needs } }), "", needs);
+});
 
 // ---- Out of date: each change on the list makes it so, and says why.
 const base = { risks: [{ name: "Money and rent", score: 6 }], actionEvents: [], roadmap: { start: "2026-12-01", versions: [] }, notes: [{ createdAt: "2026-12-10T10:00:00Z", supportType: "Support" }] };

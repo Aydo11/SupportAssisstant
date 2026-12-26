@@ -8,7 +8,7 @@ const sentences = (t) => String(t ?? "").split(/(?<=[.!?;])\s+|\s*\n\s*/).map((s
 const words = (s) => s.split(/\s+/).filter(Boolean).length;
 // Hobbies and pastimes the file may name. Only these words are copied ("play football again" gives "football").
 const INTERESTS = ["football", "walking", "running", "the gym", "swimming", "cycling", "boxing", "music", "singing", "cooking", "baking", "art", "drawing", "painting", "gaming", "fishing", "gardening", "photography", "dancing", "films"];
-const LANG = /[Ff]irst language (?:is )?([A-Z][a-z]+)|([A-Z][a-z]+) is (?:their|his|her) first language/;
+const LANG = /[Ff]irst language (?:is )?([A-Z][a-z]+)|([A-Z][a-z]+) is (?:their|his|her) first language|[Ii]nterpreter(?:: | \()([A-Z][a-z]+)|\ban? ([A-Z][a-z]+) interpreter\b/;
 const WANTS_INTERPRETER = /\b(?:wants?|needs?|asked for|uses?) an interpreter\b|\binterpreter (?:for|at|needed|please)\b/i;
 const NO_INTERPRETER = /\b(?:doesn.?t|does not|no|not) (?:want|need)s? an interpreter\b|\bno interpreter\b/i;
 const WRITTEN = /written down|in writing|large print|big print/i;
@@ -20,7 +20,7 @@ export function sheetFacts(r = {}, step = null) {
   const docs = r.documents ?? {}, src = [["needs assessment", docs.needs], ["support plan", docs.plan], ["preferences", r.preferences]];
   const find = (re) => { for (const [source, t] of src) { const s = sentences(t).find((x) => re.test(x)); if (s) return { s, source }; } return null; };
   const out = { language: "", interpreter: false, easyRead: false, bigPrint: false, goal: "", step: null, interests: [], used: [] };
-  const lang = find(LANG), m = lang?.s.match(LANG), l = m && (m[1] || m[2]);
+  const lang = find(LANG), m = lang?.s.match(LANG), l = m && (m[1] || m[2] || m[3] || m[4]);
   if (l && !/^english$/i.test(l)) {
     out.language = l;
     const want = find(WANTS_INTERPRETER);
@@ -41,6 +41,9 @@ export function sheetFacts(r = {}, step = null) {
   if (out.interests.length) out.used.push(`what they enjoy: ${out.interests.join(", ")}`);
   return out;
 }
+
+// "Arabic interpreter" when their file says they want one, to show wherever a visit starts. "" otherwise.
+export const interpreterLine = (r) => { const f = sheetFacts(r); return f.interpreter ? `${f.language} interpreter` : ""; };
 
 // Short sentences for someone who reads English a little: each part keeps its first sentences, up to about 15 words each.
 const shortText = (t, n) => { const s = sentences(t); const keep = s.filter((x) => words(x) <= 15).slice(0, n); return (keep.length ? keep : s.slice(0, 1)).join(" "); };

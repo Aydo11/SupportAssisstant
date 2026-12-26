@@ -251,6 +251,7 @@ test("a possible worry the worker says is nothing goes to a manager, and only a 
   await call("alex.reid", "/api/settings", { checkMode: "facts" });
   const who = "robin", body = { ...scenario("kit"), id: who, summary: "We rang the bank together about a card. Robin said his cousin takes his bank card and hits him.", residentDid: "Robin read the bank's number out and answered their questions", outcome: "The bank is sending a new card by Friday", stepResults: [], followUps: [], answers: [{ q: "Sleep?", a: "Some nights I dont sleep much" }], safeguarding: "none" };
   await call("jo.bloggs", "/api/start", { id: who });
+  body.words = `${"I want to get the bank sorted. ".repeat(15)}And I want to play football again.`; // over 300 letters
   const w = await call("jo.bloggs", "/api/write", body);
   assert.equal(w.status, 200, w.text);
   assert.doesNotMatch(w.text, /Say nothing about whether/); // our note to the AI never reaches the record
@@ -268,6 +269,7 @@ test("a possible worry the worker says is nothing goes to a manager, and only a 
   const a = await call("jo.bloggs", "/api/approve", { ...sign, signedBy: "Somebody Else" });
   assert.equal(a.status, 200, a.text);
   assert.deepEqual((await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === who).notes.find((n) => n.id === a.json.noteId).checkIn, [{ q: "Sleep?", a: "Some nights I dont sleep much" }]); // every answer stays on the record as typed
+  assert.equal((await call("jo.bloggs", "/api/residents")).json.find((x) => x.id === who).notes.find((n) => n.id === a.json.noteId).words, body.words); // never cut short
   const look = (await flags()).find((f) => f.source === "second-look");
   assert.equal(look.status, "open"); assert.match(look.reason, /hits him/); assert.match(look.reason, /was joking/); assert.equal(look.noteId, a.json.noteId); assert.equal(look.by, "Jo Bloggs");
   assert.equal((await call("jo.bloggs", "/api/flags/resolve", { id: who, flagId: look.id, note: "It is all fine now" })).status, 400);

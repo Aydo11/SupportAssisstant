@@ -6,11 +6,21 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pence, money, budgetTotals, moveMoney, billsByDay, addCard, realStatus, readBack, activityFill, carryNext, intoNext, followUpAsk, notConfirmed, goalsFor, chooseFlow, suggested, noteLines, nextUp, FLOWS, apptPlan, addQuestion, LATER, setAmount, boardShares, takeaway, hiddenPrivate, shownTitle, GROUPS } from "./public/activity.js";
+import { pence, money, budgetTotals, moveMoney, billsByDay, addCard, realStatus, readBack, activityFill, carryNext, intoNext, followUpAsk, notConfirmed, goalsFor, chooseFlow, dropUntouched, suggested, noteLines, nextUp, FLOWS, apptPlan, addQuestion, LATER, setAmount, boardShares, takeaway, hiddenPrivate, shownTitle, GROUPS } from "./public/activity.js";
 import { MORE_FLOWS } from "./public/flows/index.js";
 import { ART } from "./public/art.js";
 import { openItems, readyQuestions } from "./public/timeline.js";
 import { askAbout } from "./public/voice.js";
+
+test("an activity opened just to look is not something they did today; one with an answer is", () => {
+  const act = {};
+  for (const k of Object.keys(FLOWS)) chooseFlow(act, k);
+  const [kept] = Object.keys(FLOWS);
+  act.data[kept].reason = "I want this";
+  dropUntouched(act);
+  assert.deepEqual(act.flows, [kept]);
+  assert.equal(act.view, "choose");
+});
 
 test("money is read and shown exactly, in pence", () => {
   assert.equal(pence("£12.50"), 1250);
