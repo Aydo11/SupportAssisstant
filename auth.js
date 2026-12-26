@@ -86,7 +86,13 @@ export const sessionCookie = (token, ms = SESSION_MS, secure = false) => `sid=${
 
 // Who someone is comes from their account; what they can do comes from their row on the staff list.
 // Someone whose sign-in is turned off (they left) is nobody, so every session of theirs stops working at once.
-export const whoOf = (account, staff) => { const row = account && staff.find((s) => s.name === account.name); return row && !row.disabled ? cleanWho({ role: row.role, name: row.name }) : null; };
+// A tenant's account (My Week) names a resident, never a staff member. tenantOf: that resident, or null when tenant sign-in is off
+// or they moved out. Checked first, so a tenant can never come out as staff (cleanWho turns a role it does not know into "worker").
+export const whoOf = (account, staff, tenantOf = () => null) => {
+  if (account?.residentId || account?.role) { const r = account.role === "tenant" && !account.off && tenantOf(account.residentId); return r ? { role: "tenant", name: r.name, residentId: r.id } : null; }
+  const row = account && staff.find((s) => s.name === account.name);
+  return row && !row.disabled ? cleanWho({ role: row.role, name: row.name }) : null;
+};
 
 const OPEN = new Set(["POST /api/login", "GET /api/setup", "POST /api/setup", "POST /api/login/code", "POST /api/twostep/start", "POST /api/twostep/confirm", "GET /api/support-links"]); // support-links: the public "Get support" page, no tenant data. setup: only until the first admin exists (server.js). twostep: with a sign-in ticket or a session
 const BEFORE_NEW_PASSWORD = new Set(["GET /api/me", "POST /api/password", "POST /api/logout"]);

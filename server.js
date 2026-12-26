@@ -70,6 +70,8 @@ import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf
 import { raiseRequest, requestEvent, requestsFor, requestList, tenantState, batchEvent, batchState, batchFigures, fileGaps, BATCH_WORD, WANTS } from "./public/requests.js";
 import { linesOf, matchLines } from "./councillist.js";
 import { zipStream } from "./packzip.js";
+import { checkPlan, checkPrefs, cardOp, forStaff, replyOp, waiting, demoCards } from "./tenant.js";
+import { seriousIn } from "./public/advice.js";
 import { cell } from "./public/exportlog.js";
 import { wholeFile, wholeCsv, wholePdfBlocks, coveredTo } from "./public/wholefile.js";
 import { makePdf, canPrint } from "./public/pdfwrite.js";
@@ -130,13 +132,26 @@ store.dayAudits = disk.runs;
 store._staff ??= seedStaff(residents);
 store._staffLog ??= [];
 store._accounts ??= [];
+// Tenants' sign-ins (My Week, tenant.js): a list of their own, so nothing that reads the staff's accounts can pick one up.
+// { username, residentId, role: "tenant", hash... }. What they save is one key each, "_my/<resident id>", apart from their record.
+store._tenantAccounts ??= [];
+const everyAccount = () => [...store._accounts, ...store._tenantAccounts];
+const tenantOn = () => store._settings?.tenantSignIn ?? DEMO; // a real install: off until an admin turns it on in Settings
+const liveTenant = (id) => (tenantOn() && residents.find((r) => r.id === id && !isArchived(r))) || null;
+const whoIs = (a) => whoOf(a, store._staff, liveTenant);
+const offWhy = (a) => `This sign-in has been turned off. Ask ${a.residentId ? "your worker" : "an admin"} if you think this is wrong.`;
+const myKey = (id) => `_my/${id}`;
+const myOf = (me) => (store[myKey(me.residentId)] ??= { prefs: {}, goal: null, plan: null, cards: [] });
+const cardsOf = (id) => peek[myKey(id)]?.cards ?? [];
+// A username is one person's, staff or tenant.
+const notATenants = (username) => { if (store._tenantAccounts.some((a) => a.username === username)) bad(`The username ${username} is taken.`); };
 const sessions = new Map();
 // Two-step sign-in (twostep.js). A right password with two-step on (or needed) gives a short-lived ticket, not a session:
 // the session is made only once the code is right. Kept in memory like sessions.
 const TWO_KEY = secretKey(DATA), tickets = new Map(), TICKET_MS = 10 * 6e4;
 if (!process.env.PATHWAY_KEY && !DEMO) console.warn("PATHWAY_KEY is not set, so two-step sign-in keys are locked with a key kept in the data folder. Set PATHWAY_KEY (docs/hosting.md).");
 const twoStepPolicy = () => policyOf(store._settings);
-const needsTwoStep = (a) => !!a.totp || a.twoStepRedo === true || required(whoOf(a, store._staff)?.role, twoStepPolicy());
+const needsTwoStep = (a) => !!a.totp || a.twoStepRedo === true || (!a.residentId && required(whoIs(a)?.role, twoStepPolicy())); // "everyone" means staff: a tenant may have no app for the codes
 // Form codes per provider: the latest saved set wins (see public/formtypes.js). Admins change them in Settings.
 store._formSets ??= [];
 useFormSets(store._formSets.at(-1));
@@ -159,6 +174,14 @@ if (DEMO) {
     if (a) Object.assign(a, row); else store._accounts.push(row);
     lines.push(`  ${role.padEnd(8)} ${username.padEnd(12)} ${password}`);
   }
+  for (const [id, username] of [["robin", "robin"], ["alex", "alex"]]) { // two made-up tenants, for My Week
+    const a = store._tenantAccounts.find((x) => x.residentId === id);
+    if (a && !a.demo) { lines.push(`  ${"tenant".padEnd(8)} ${a.username.padEnd(12)} (own password set)`); continue; }
+    const password = randomBytes(9).toString("base64url"), row = { username, residentId: id, role: "tenant", hash: hashPassword(password), mustChange: false, fails: 0, lockedUntil: 0, demo: true };
+    if (a) Object.assign(a, row); else store._tenantAccounts.push(row);
+    lines.push(`  ${"tenant".padEnd(8)} ${username.padEnd(12)} ${password}`);
+  }
+  store[myKey("robin")] ??= { prefs: {}, goal: null, plan: null, cards: demoCards(new Date().toISOString().slice(0, 10)) };
   console.log(`Demo sign-ins (new passwords each start):\n${lines.join("\n")}`);
 }
 // One source for the key worker (keyWorkerOf): set at start, on assignment, when staff change and for each new resident.
@@ -714,7 +737,7 @@ const dailyTick = () => { remindTick(); addRuns(tick((store.dayAudits ??= []), (
 // Signing in once the password (and any two-step code) is right: the session cookie, and what the page needs next.
 // lostPhone: they used a backup code, so for a few minutes they can set up a new phone without giving another one.
 function signIn(a, res, lostPhone = false) {
-  if (!whoOf(a, store._staff)) throw Object.assign(new Error("This sign-in has been turned off. Ask an admin if you think this is wrong."), { status: 403 });
+  if (!whoIs(a)) throw Object.assign(new Error(offWhy(a)), { status: 403 });
   const first = !a.lastLogin; // never signed in before: the app shows a short tour
   a.lastLogin = new Date().toISOString();
   writeStore();
@@ -733,7 +756,7 @@ function fromAddress(res, check) {
 }
 // The account a sign-in ticket is for (two-step, between the password and the code).
 function ticketAccount(b) {
-  const t = tickets.get(String(b.ticket ?? "")), a = t && t.exp > Date.now() && store._accounts.find((x) => x.username === t.username);
+  const t = tickets.get(String(b.ticket ?? "")), a = t && t.exp > Date.now() && everyAccount().find((x) => x.username === t.username);
   if (!a) { tickets.delete(String(b.ticket ?? "")); throw Object.assign(new Error("Your sign-in timed out. Please sign in again."), { status: 401 }); }
   return a;
 }
@@ -749,6 +772,9 @@ function twoStepCode(a, check) {
     throw e;
   }
 }
+
+const tenantAccount = (r) => { const a = store._tenantAccounts.find((x) => x.residentId === r.id); return { on: tenantOn(), status: !a ? "none" : a.off ? "off" : "active", username: a?.username ?? "" }; };
+const staffWords = (c) => [...Object.values(c.shared.words), ...c.followups.filter((f) => f.sharedWith).map((f) => f.words)].join("\n");
 
 const RES_PAGE = 100; // residents per page of GET /api/residents: well under a megabyte, even for files with many notes
 // Proof upload: stamped by the server with date, time and uploader, fingerprinted (SHA-256), never overwritten.
@@ -793,8 +819,8 @@ const routes = {
   // Sign-in. The cookie holds only a random token; who someone is and their role are looked up on the server.
   "POST /api/login": (_, b, __, ___, res) => {
     let a;
-    try { a = fromAddress(res, () => login(store._accounts, b.username, b.password, Date.now(), res.device)); } finally { writeStore(); } // the wrong-password count is kept. Only the account changes, so the worked-out pages are kept
-    if (!whoOf(a, store._staff)) throw Object.assign(new Error(store._staff.find((s) => s.name === a.name)?.disabled ? "This sign-in has been turned off. Ask an admin if you think this is wrong." : "This account is not on the staff list. Ask an admin."), { status: 403 });
+    try { a = fromAddress(res, () => login(everyAccount(), b.username, b.password, Date.now(), res.device)); } finally { writeStore(); } // the wrong-password count is kept. Only the account changes, so the worked-out pages are kept
+    if (!whoIs(a)) throw Object.assign(new Error(a.residentId || store._staff.find((s) => s.name === a.name)?.disabled ? offWhy(a) : "This account is not on the staff list. Ask an admin."), { status: 403 });
     if (needsTwoStep(a)) { // the code (or setting it up) comes next; no session yet
       const ticket = randomBytes(32).toString("base64url"), now = Date.now();
       for (const [k, t] of tickets) if (t.exp <= now) tickets.delete(k); // old unused tickets
@@ -878,6 +904,7 @@ const routes = {
   // Every change ends that person's open sessions and is logged with who and when.
   "POST /api/account": (_, b, __, me) => {
     const name = String(b.name ?? ""), at = new Date().toISOString(), op = b.op || "create";
+    if (op === "create" || op === "username") notATenants(String(b.username ?? "").trim().toLowerCase());
     let out = {}, a = store._accounts.find((x) => x.name === name);
     if (op === "disable" || op === "enable") { const n = current().filter((r) => r.worker === name).length; disableOp(store._staff, store._staffLog, b, me.name, n); setWorkers(); if (op === "disable") out.unassigned = n; }
     else if (op === "twostep") { // lost phone: they set it up again at their next sign-in. Never your own (another admin, or a backup code)
@@ -891,6 +918,58 @@ const routes = {
     if (op !== "disable" && op !== "enable") store._staffLog.push({ kind: "account", op, name, ...(a && { username: a.username }), ...(out.from && { from: out.from }), by: me.name, at });
     save();
     return { ...out, status: statusOf(a, store._staff.find((s) => s.name === name)) };
+  },
+  // ---------- My Week (tenant.js) ----------
+  // The tenant is me.residentId, from their own account. Nothing here is logged: staff must not see that something private was saved.
+  "GET /api/my/home": (_, __, ___, me) => { const m = myOf(me); return { first: me.name.split(" ")[0], prefs: m.prefs, goal: m.goal,
+    provider: { charge: { label: "Service charge", includes: ["electricity"] }, onRecord: null }, // onRecord: Pathway keeps no approved service charge yet
+    plan: m.plan, cards: m.cards }; },
+  "POST /api/my/prefs": (_, b, __, me) => { const m = myOf(me), next = { prefs: "prefs" in b ? checkPrefs(b.prefs) ?? {} : m.prefs, goal: "goal" in b ? checkPrefs(b.goal) : m.goal }; Object.assign(m, next); writeStore(); return { ok: true, ...next }; },
+  "POST /api/my/plan": (_, b, __, me) => {
+    const m = myOf(me);
+    if (b.op === "save") m.plan = checkPlan(b.plan); else if (b.op === "delete") m.plan = null; else bad("Pick save or delete.");
+    writeStore();
+    return { plan: m.plan };
+  },
+  "POST /api/my/card": (_, b, __, me) => { const m = myOf(me); cardOp(m.cards, b, { id: `c-${randomUUID()}`, at: new Date().toISOString() }); writeStore(); return { cards: m.cards }; },
+  // The staff side. With ?id=: that resident's shared cards, only the parts they sent. Without: which of my residents' cards need a reply (Today).
+  "GET /api/cards": (_, __, url, me) => {
+    const id = url.searchParams.get("id"), today = ukDay(new Date());
+    if (id === null) return { waiting: current().filter(me.see).flatMap((r) => { const due = cardsOf(r.id).map((c) => [waiting(c, today), c]).filter(([w]) => w); // one row a person, however many cards
+      return due.length ? [{ id: r.id, why: due.some(([w]) => w === "late") ? "late" : "new", serious: due.some(([, c]) => !!seriousIn(staffWords(c))) }] : []; }) };
+    const r = residents.find((x) => x.id === id);
+    if (!r) throw Object.assign(new Error("Unknown resident"), { status: 404 });
+    if (!me.see(r)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
+    const cards = forStaff(cardsOf(r.id));
+    if (cards.length && logOpen((store._accessLog ??= []), me, r, "Read the cards they shared")) writeStore();
+    return { cards };
+  },
+  "POST /api/cards": (r, b, _, me) => { replyOp(cardsOf(r.id), b, { by: me.name, at: new Date().toISOString(), today: ukDay(new Date()) }); mark(myKey(r.id)); writeStore(); return { cards: forStaff(cardsOf(r.id)) }; },
+  // A tenant's own sign-in. Staff see whether there is one, never when it was used.
+  "GET /api/tenant-account": (_, __, url, me) => {
+    const r = residents.find((x) => x.id === url.searchParams.get("id"));
+    if (!r) throw Object.assign(new Error("Unknown resident"), { status: 404 });
+    if (!me.see(r)) throw Object.assign(new Error(NOT_YOURS), { status: 403 });
+    return tenantAccount(r);
+  },
+  "POST /api/tenant-account": (r, b, _, me) => {
+    if (!tenantOn()) bad("Tenant sign-in is off. An admin turns it on in Settings.");
+    const a = store._tenantAccounts.find((x) => x.residentId === r.id), log = (what) => (store._accessLog ??= []).push({ at: new Date().toISOString(), who: me.name, role: me.role, residentId: r.id, resident: r.name, keyWorker: r.worker ?? "", what });
+    let temp;
+    if (b.op === "create") {
+      if (a) bad("They already have a sign-in. Reset it instead.");
+      const username = String(b.username ?? "").trim().toLowerCase();
+      usernameProblem(everyAccount(), username, null);
+      temp = tempPassword();
+      store._tenantAccounts.push({ username, residentId: r.id, role: "tenant", hash: hashPassword(temp), mustChange: true, fails: 0, lockedUntil: 0 });
+      log("Made their My Week sign-in");
+    } else if (!a) bad("They have no sign-in yet. Make one first.");
+    else if (b.op === "reset") { ({ temp } = accountOp(a, { op: "reset" })); a.off = false; log("Reset their My Week sign-in"); }
+    else if (b.op === "off") { a.off = true; log("Turned off their My Week sign-in"); }
+    else bad("Pick what to change.");
+    if (a) for (const open of [sessions, tickets]) endSessions(open, a.username);
+    writeStore();
+    return { ...tenantAccount(r), ...(temp && { temp }) };
   },
   // Only the tenants this person may see (access.js). ?open=<id>&page=<page> says a file is being opened, for the access log.
   // One page at a time, picked in the database: ?limit= (default ${RES_PAGE}) and ?offset=, filtered by ?property=<id>, ?worker=<name>
@@ -1286,7 +1365,7 @@ const routes = {
     const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
   "GET /api/ai-costs": () => ({ ...costSummary(store._aiCosts), demoAi: MOCK }),
-  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, liveTranscript: store._settings.liveTranscript === true, signWithinMins: SESSION_RULES.signWithinMins, checkMode: checkMode(), twoStep: twoStepPolicy(), twoStepChoices: POLICIES }),
+  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, liveTranscript: store._settings.liveTranscript === true, tenantSignIn: tenantOn(), signWithinMins: SESSION_RULES.signWithinMins, checkMode: checkMode(), twoStep: twoStepPolicy(), twoStepChoices: POLICIES }),
   "POST /api/settings": (_, b, __, me) => {
     const contactDays = Number(b.contactDays ?? store._settings.contactDays), caseloadTarget = Number(b.caseloadTarget ?? store._settings.caseloadTarget ?? CASELOAD_TARGET);
     if (!Number.isInteger(contactDays) || contactDays < 1 || contactDays > 60) bad("Expected contact: give a whole number of days from 1 to 60.");
@@ -1305,13 +1384,15 @@ const routes = {
     const checkMode = checkModeOf(b.checkMode ?? store._settings.checkMode);
     // liveTranscript: a session's optional live transcript (voicebar.js). OFF unless an admin turns it on. [DPIA] not for real tenants until signed off.
     const liveTranscript = b.liveTranscript === undefined ? store._settings.liveTranscript === true : b.liveTranscript === true;
+    // tenantSignIn: tenants can sign in to My Week. OFF in a real install unless an admin turns it on. [DPIA] not for real tenants until signed off.
+    const tenantSignIn = b.tenantSignIn === undefined ? tenantOn() : b.tenantSignIn === true;
     // outOfHours: what a manager does when a lone-working alert is escalated (lonework.js). Written by the admin, never made up.
     const outOfHours = b.outOfHours === undefined ? store._settings.outOfHours ?? "" : String(b.outOfHours).trim().slice(0, 1500);
     // twoStep: who must use two-step sign-in (twostep.js POLICIES). Anyone it newly covers sets it up at their next sign-in.
     if (b.twoStep !== undefined && !POLICIES.some(([k]) => k === b.twoStep)) bad("Two-step sign-in: pick one of the choices.");
     const twoStep = b.twoStep ?? twoStepPolicy();
-    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, officePhone, outOfHours, signWithinMins, checkMode, liveTranscript, twoStep };
-    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, officePhone, outOfHours, signWithinMins, checkMode, liveTranscript, twoStep, by: me.name, at: new Date().toISOString() });
+    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, officePhone, outOfHours, signWithinMins, checkMode, liveTranscript, tenantSignIn, twoStep };
+    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, officePhone, outOfHours, signWithinMins, checkMode, liveTranscript, tenantSignIn, twoStep, by: me.name, at: new Date().toISOString() });
     setContact(); save(); return store._settings;
   },
   // Settings → Services. Everyone reads it (the Session guide uses it); managers and admins change it; only admins import.
@@ -3036,7 +3117,7 @@ createServer((req, res) => used.run(new Set(), async () => {
     // Every API request needs a signed-in session (except signing in). Role and name come from the account, never the browser.
     let me = null;
     if (url.pathname.startsWith("/api/")) {
-      const sess = sessionFor(sessions, req.headers.cookie), account = sess && store._accounts.find((a) => a.username === sess.username), who = whoOf(account, store._staff);
+      const sess = sessionFor(sessions, req.headers.cookie), account = sess && everyAccount().find((a) => a.username === sess.username), who = whoIs(account);
       const stop = gate(`${req.method} ${url.pathname}`, who, account);
       if (stop) return send(stop.status, { error: stop.error });
       me = who && { ...who, token: sess.token, account };
@@ -3117,13 +3198,13 @@ createServer((req, res) => used.run(new Set(), async () => {
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
         if (me && url.pathname !== "/api/staff") body.role = me.role; // a role sent by the browser is never trusted (the staff form sets someone else's role)
       }
-      const resident = residents.find((r) => r.id === body.id);
+      const resident = me?.role === "tenant" ? undefined : residents.find((r) => r.id === body.id); // a tenant's request never picks a resident: an id sent is ignored
       // Picking up a teammate's tenant: starting the session is what opens their file (see /api/start).
       const pickUp = url.pathname === "/api/start" && resident && canPickUp(me, resident, store._staff, myProps(me));
       if (pickUp && store[resident.id]?.session && store[resident.id].session.worker !== me.name) return send(409, { error: `${store[resident.id].session.worker} already has a session open with ${resident.name}.` });
       if (resident && !pickUp && !me.see(resident)) return send(403, { error: NOT_YOURS });
       if (resident) opened(resident, `Used ${url.pathname.replace("/api/", "")}`);
-      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/support-links", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/form-words", "/api/form-pack", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/login/code", "/api/twostep/start", "/api/twostep/confirm", "/api/twostep/off", "/api/setup", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary", "/api/lone/extend", "/api/lone/end", "/api/lone/help", "/api/lone/location", "/api/lone/respond"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/")) return send(404, { error: "Unknown resident" });
+      if (req.method === "POST" && !resident && !["/api/residents", "/api/services", "/api/properties", "/api/import", "/api/roommatch", "/api/folders", "/api/staffplan", "/api/intake/read", "/api/form-words", "/api/form-pack", "/api/sort", "/api/intake/save", "/api/guided/list", "/api/guided/save", "/api/guided/discard", "/api/guided/questions", "/api/guided/draft", "/api/elaborate", "/api/day/run", "/api/worker/signoff", "/api/staff-photo", "/api/staff", "/api/settings", "/api/login", "/api/login/code", "/api/twostep/start", "/api/twostep/confirm", "/api/twostep/off", "/api/setup", "/api/logout", "/api/password", "/api/account", "/api/rsl/settings", "/api/form-sets", "/api/rsl/request", "/api/rsl/reply", "/api/mytodos", "/api/requests/raise", "/api/requests/withdraw", "/api/requests/match", "/api/requests/send", "/api/requests/grant", "/api/rsl/council", "/api/views", "/api/bulk", "/api/weekly/summary", "/api/lone/extend", "/api/lone/end", "/api/lone/help", "/api/lone/location", "/api/lone/respond", "/api/support-links"].includes(url.pathname) && !NO_RESIDENT.has(url.pathname) && !url.pathname.startsWith("/api/chats/") && !url.pathname.startsWith("/api/my/")) return send(404, { error: "Unknown resident" });
       if (req.method === "POST" && resident && isArchived(resident) && !OPEN_WHEN_ARCHIVED.has(url.pathname)) return send(409, { error: `${resident.name} moved out on ${new Date(store[resident.id].archived.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}. Their file is read-only.` });
       const answer = await handler(resident, body, url, me, res);
       if (AI_JOBS[url.pathname]) (store._aiLog ??= []).push({ at: new Date().toISOString(), who: me.name, role: me.role, action: "write", what: AI_JOBS[url.pathname], outcome: "shown to the worker to check", residentId: resident?.id ?? "" }), save();

@@ -10,11 +10,16 @@ const LEADS = ["manager", "auditor", "admin"]; // the auditor is in-house: a man
 const AUDIT = ["manager", "auditor", "admin"];
 const READERS = ["worker", "manager", "auditor", "admin"]; // read whole files, notes included
 const PEOPLE = ["worker", "manager", "auditor", "agent", "admin"]; // see tenants' names
+const ANYONE = [...ALL, "tenant"], TENANT = ["tenant"]; // a tenant signed in to My Week: their own things only (tenant.js). ALL means all staff, never them
 
 // Every API route and the roles that may call it. A route missing here is refused (a test checks none is missing).
 // Which tenants they reach is decided separately by canSee.
 export const ROUTE_ROLES = {
-  "POST /api/login": ALL, "GET /api/setup": ALL, "POST /api/setup": ALL, "POST /api/logout": ALL, "GET /api/me": ALL, "POST /api/password": ALL,
+  "POST /api/login": ANYONE, "GET /api/setup": ALL, "POST /api/setup": ALL, "POST /api/logout": ANYONE, "GET /api/me": ANYONE, "POST /api/password": ANYONE,
+  // My Week: whose it is always comes from the session, never the request. Staff can't call these, and see only what was shared (GET /api/cards).
+  "GET /api/my/home": TENANT, "POST /api/my/prefs": TENANT, "POST /api/my/plan": TENANT, "POST /api/my/card": TENANT,
+  "GET /api/cards": READERS, "POST /api/cards": ["worker", "manager", "admin"], // support cards a tenant shared: the auditor reads, never replies
+  "GET /api/tenant-account": READERS, "POST /api/tenant-account": ["manager", "admin"], // a tenant's own sign-in
   "POST /api/login/code": ALL, "POST /api/twostep/start": ALL, "POST /api/twostep/confirm": ALL, "POST /api/twostep/off": ALL,
   "POST /api/staff-photo": ALL, "GET /api/staff-photos": ALL, "GET /api/staff-photo": ALL,
   "POST /api/account": ["admin"], "POST /api/staff": ["admin"], "GET /api/settings": ALL, "POST /api/settings": ["admin"], "GET /api/ai-costs": ["admin"],
@@ -76,7 +81,7 @@ export const ROUTE_ROLES = {
 
 const ROLE_WORDS = { worker: "a support worker", manager: "a team manager", auditor: "an internal auditor", agent: "a managing agent", rsl: "the RSL", admin: "an admin" };
 // null when allowed, otherwise the plain reason.
-export const routeProblem = (me, route) => (ROUTE_ROLES[route]?.includes(me?.role) ? null : `You don't have access to this. It is not part of the job of ${ROLE_WORDS[me?.role] ?? "your role"}.`);
+export const routeProblem = (me, route) => (ROUTE_ROLES[route]?.includes(me?.role) ? null : me?.role === "tenant" ? "This part of Pathway is for staff." : `You don't have access to this. It is not part of the job of ${ROLE_WORDS[me?.role] ?? "your role"}.`);
 
 // The agent's organisation is on their staff row (org); properties name their managing agent.
 export const orgOf = (staff, name) => staff.find((s) => s.name === name)?.org ?? "";
