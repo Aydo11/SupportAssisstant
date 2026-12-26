@@ -4,6 +4,7 @@ import { esc, list } from "../flows/kit.js";
 import { pence } from "../flows/debts.js";
 import { downloadText } from "../flows/strengths.js";
 import { RECIPES, WAYS, PRICE, NAME, SAY, recipe, basePicks, choices, used, missing, total, fit, allergens, storage, fill, stepsOf, leftovers } from "./recipes.js";
+import { openHands } from "./kitchen-hands.js";
 
 const gbp = (p) => `£${(p / 100).toFixed(2)}`;
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
@@ -122,15 +123,15 @@ export function result(s) {
 
 // ---------- Pixel art, all drawn here ----------
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const shade = (h, f) => `rgb(${hex(h).map((v) => Math.max(0, Math.min(255, Math.round(f > 1 ? v + (255 - v) * (f - 1) : v * f)))).join(",")})`;
-const noise = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
-const FOOD = { bread: "#c98f4e", wraps: "#dfc594", beans: "#c9672f", tuna: "#c99c86", spuds: "#b58a55", cheese: "#e6b84f", rice: "#efe7d3", pasta: "#e2b75e", toms: "#b9432f", veg: "#7c9b4c", kidney: "#7b2f2d", onion: "#e4d2a4", carrots: "#d9812f" };
+export const shade = (h, f) => `rgb(${hex(h).map((v) => Math.max(0, Math.min(255, Math.round(f > 1 ? v + (255 - v) * (f - 1) : v * f)))).join(",")})`;
+export const noise = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+export const FOOD = { bread: "#c98f4e", wraps: "#dfc594", beans: "#c9672f", tuna: "#c99c86", spuds: "#b58a55", cheese: "#e6b84f", rice: "#efe7d3", pasta: "#e2b75e", toms: "#b9432f", veg: "#7c9b4c", kidney: "#7b2f2d", onion: "#e4d2a4", carrots: "#d9812f" };
 // The shared palette: light, middle, dark.
 const OAK = ["#CDA576", "#C2966A", "#A97D50"], SAGE = ["#7F9C88", "#5D7867", "#4B6354"], BRICK = ["#C9826A", "#B8705A", "#A86350"], SLATE = ["#8FB3C4", "#6D8DA0", "#4F7083"];
 const STEEL = "#B5BCBD", CREAM = "#F0EADB", BLUE = SLATE[1];
-const SKY = { day: ["#A9CFE0", "#C3DFE6", "#E8ECDA"], evening: ["#2B3557", "#3D4569", "#6B5A78"], rain: ["#A9B4BA", "#B7C0C3", "#C4CAC8"] };
-const TINT = { day: "#F5F2F5", evening: "#9994C7", rain: "#E0EBFA" };
-function pen(c) {
+export const SKY = { day: ["#A9CFE0", "#C3DFE6", "#E8ECDA"], evening: ["#2B3557", "#3D4569", "#6B5A78"], rain: ["#A9B4BA", "#B7C0C3", "#C4CAC8"] };
+export const TINT = { day: "#F5F2F5", evening: "#9994C7", rain: "#E0EBFA" };
+export function pen(c) {
   const r = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
   const ell = (cx, cy, rx, ry, col) => { for (let y = -ry; y <= ry; y++) { const w = Math.round(rx * Math.sqrt(1 - (y * y) / ((ry + 0.35) * (ry + 0.35)))); r(cx - w, cy + y, w * 2 + 1, 1, col); } };
   // A patch of food inside an ellipse: base colour with little lighter and darker bits.
@@ -182,13 +183,13 @@ function outline(c, w, h) {
   c.putImageData(img, 0, 0);
 }
 const kept = new Map();
-function picture(key, w, h, paint) {
+export function picture(key, w, h, paint) {
   if (!kept.has(key)) { const el = Object.assign(document.createElement("canvas"), { width: w, height: h }), c = el.getContext("2d", { willReadFrequently: true }); paint(pen(c)); outline(c, w, h); kept.set(key, el); }
   return kept.get(key);
 }
-const sprite = (id) => picture(id, 24, 24, SPRITES[id] ?? SPRITES.tin);
+export const sprite = (id) => picture(id, 24, 24, SPRITES[id] ?? SPRITES.tin);
 // The finished meal, 60 x 36, with what the player really picked.
-function dish(rid, picks) {
+export function dish(rid, picks) {
   return picture(`dish-${rid}-${Object.values(picks).join()}`, 60, 36, (p) => {
     const { r, ell, food } = p, top = (id, x, y, rx, ry) => id && food(id, x, y, rx, ry);
     if (rid === "bean-rice") {
@@ -204,38 +205,41 @@ function dish(rid, picks) {
     }
     if (picks.bread === "wraps") { ell(30, 19, 20, 7, "#c9a36a"); ell(30, 18, 20, 7, "#ead3a2"); r(18, 15, 3, 1, "#c08f4f"); r(40, 20, 3, 1, "#c08f4f"); }
     else [[12, 0], [29, 2]].forEach(([x, y]) => { r(x, 13 + y, 19, 11, "#a9672f"); r(x + 1, 12 + y, 17, 11, "#c98a48"); r(x + 2, 13 + y, 15, 9, "#e8bb78"); });
-    top(picks.beans, 30, 17, 16, 5); r(22, 14, 3, 1, "#f0a56a"); r(33, 16, 3, 1, "#f0a56a");
+    top(picks.beans, 30, 17, 16, 5); if (picks.beans) r(22, 14, 3, 1, "#f0a56a"); if (picks.beans) r(33, 16, 3, 1, "#f0a56a");
   });
 }
 
 // ---------- Scenes: W is about 150 to 210 pixels, H is 84 ----------
 const H = 84;
-function wall(p, W, top) {
+export function wall(p, W, top, h = H) {
   const { r } = p;
-  r(0, 0, W, H, "#E8DCC6"); r(0, 0, W, 29, "#B4BFA9"); r(0, 0, W, 2, "#C4BBA7"); r(0, 2, W, 1, "#A3AF98");
-  for (let y = 30; y < top; y += 7) for (let x = (y % 2 ? 0 : -7); x < W; x += 14) { r(x, y, 13, 6, noise(x, y) > 0.7 ? "#E6DFCE" : "#F0EADB"); r(x, y, 13, 1, "#F8F4E9"); }
-  r(0, 29, W, 1, "#C4BBA7");
+  const line = Math.max(29, top - 45); r(0, 0, W, h, "#E8DCC6"); r(0, 0, W, line, "#B4BFA9"); r(0, 0, W, 2, "#C4BBA7"); r(0, 2, W, 1, "#A3AF98");
+  for (let y = line + 1; y < top; y += 7) for (let x = (y % 2 ? 0 : -7); x < W; x += 14) { r(x, y, 13, 6, noise(x, y) > 0.7 ? "#E6DFCE" : "#F0EADB"); r(x, y, 13, 1, "#F8F4E9"); }
+  r(0, line, W, 1, "#C4BBA7");
 }
-function worktop(p, W, top, front) {
+export function worktop(p, W, top, front) {
   const { r } = p;
   r(0, top, W, front - top, "#C2966A"); r(0, top, W, 1, "#8d6a44"); r(0, top + 1, W, 1, "#CDA576");
   for (let x = 4; x < W; x += 9) r(x + noise(x, 2) * 7, top + 3 + noise(x, 1) * (front - top - 5), 4 + noise(x, 9) * 8, 1, noise(x, 4) > 0.5 ? "#B4895C" : "#CDA576");
   r(0, front, W, 3, "#A97D50"); r(0, front, W, 1, "#CDA576");
 }
 // Light from the window, upper left, in dithered steps.
-const sun = (p, x, h, light, x0 = 0, x1 = 999) => { if (light !== "day") return; p.c.globalAlpha = 0.24; for (let y = 3; y < h; y++) for (let k = 0; k < 46; k++) { const at = Math.round(x + y * 0.9) + k; if ((k > 20 && k < 26) || at < x0 || at > x1 || (at + y) & 1) continue; if (k > 3 && k < 42 || y & 2) p.r(at, y, 1, 1, "#FFF6DA"); } p.c.globalAlpha = 1; };
+export const sun = (p, x, h, light, x0 = 0, x1 = 999) => { if (light !== "day") return; p.c.globalAlpha = 0.24; for (let y = 3; y < h; y++) for (let k = 0; k < 46; k++) { const at = Math.round(x + y * 0.9) + k; if ((k > 20 && k < 26) || at < x0 || at > x1 || (at + y) & 1) continue; if (k > 3 && k < 42 || y & 2) p.r(at, y, 1, 1, "#FFF6DA"); } p.c.globalAlpha = 1; };
 const appliance = { kettle: ({ r, steam }, x, y, t) => { r(x + 2, y - 15, 13, 14, SLATE[1]); r(x + 3, y - 15, 3, 13, SLATE[0]); r(x + 13, y - 14, 2, 13, SLATE[2]); r(x + 4, y - 17, 8, 2, "#4a5a5e"); r(x + 7, y - 19, 3, 2, "#4a5a5e"); r(x, y - 13, 2, 3, SLATE[1]); r(x + 15, y - 14, 3, 1, "#4a5a5e"); r(x + 17, y - 14, 1, 9, "#4a5a5e"); r(x + 1, y - 1, 15, 1, "#3c484b"); steam(x, y - 14, t, 1); },
   toaster: ({ r }, x, y) => { r(x, y - 11, 20, 11, "#B8705A"); r(x, y - 11, 20, 2, "#C9826A"); r(x + 1, y - 9, 2, 7, "#C9826A"); r(x + 4, y - 12, 12, 1, "#5a3027"); r(x + 19, y - 8, 2, 2, "#3c3030"); r(x + 1, y - 1, 18, 1, "#A86350"); } };
-function kitchenScene(p, W, t, { items }, light) {
-  const { r, ell } = p;
-  wall(p, W, 53);
+export function windowView(p, light, t, dx = 0, dy = 0) {
+  const { ell } = p, r = (x, y, w, h, col) => p.r(x, y, w, h, col); p.c.save(); p.c.translate(dx, dy);
   // The window: sky, the street over the road, the frame, the sill with a plant.
   r(9, 4, 56, 38, "#8f7350"); r(11, 6, 52, 34, "#f4efe2"); SKY[light].forEach((col, i) => r(13, 8 + i * 7, 48, 30 - i * 7, col)); if (light === "day") { ell(50, 14, 4, 4, "#f9eab8"); r(18, 13, 12, 2, "#e3eded"); r(21, 11, 7, 2, "#eef4f3"); } if (light === "evening") [[18, 11], [29, 14], [44, 10], [54, 15]].forEach(([x, y]) => r(x, y, 1, 1, "#F0EADB"));
   [[13, 26, 15, "#B8705A"], [28, 23, 17, "#C9826A"], [45, 27, 16, "#A86350"]].forEach(([x, y, w, col]) => { r(x, y, w, 38 - y, col); r(x, y - 3, w, 3, "#5f5a5c"); r(x + 1, y - 4, w - 2, 1, "#6f696b"); r(x + 3, y - 7, 3, 4, "#8a4f3d"); r(x + 4, y + 3, 3, 4, light === "day" ? "#e9dcae" : "#FFD98A"); r(x + 9, y + 3, 3, 4, "#6e8088"); }); r(13, 34, 48, 4, "#6d8a56"); for (let x = 13; x < 61; x += 4) r(x, 33, 2, 1, "#86a36a");
   if (light === "rain") for (let i = 0; i < 26; i++) r(14 + noise(i, 1) * 46, 8 + ((noise(1, i) * 28 + t * 3) % 27), 1, 3, "#E4EAEA");
   r(36, 8, 2, 30, "#f4efe2"); r(13, 21, 48, 2, "#f4efe2"); r(7, 41, 60, 3, "#f8f3e6"); r(7, 43, 60, 1, "#c4ae88");
   for (let x = 8; x < 66; x++) r(x, 3, 1, 7 + (x % 6 > 1 ? 1 : 0), x % 6 < 2 ? "#A86350" : x % 6 < 4 ? "#C9826A" : "#B8705A"); r(7, 2, 60, 2, "#7a5b3c"); // the same striped blind as in the flat
-  r(52, 35, 8, 6, "#B8705A"); r(51, 34, 10, 2, "#C9826A"); ell(56, 30, 4, 4, "#5f8a50"); r(53, 27, 2, 3, "#84ab66"); r(58, 28, 2, 3, "#84ab66"); r(55, 24, 2, 4, "#6f9a5b");
+  r(52, 35, 8, 6, "#B8705A"); r(51, 34, 10, 2, "#C9826A"); ell(56, 30, 4, 4, "#5f8a50"); r(53, 27, 2, 3, "#84ab66"); r(58, 28, 2, 3, "#84ab66"); r(55, 24, 2, 4, "#6f9a5b"); p.c.restore();
+}
+function kitchenScene(p, W, t, { items }, light) {
+  const { r, ell } = p;
+  wall(p, W, 53); windowView(p, light, t);
   // Wall cupboard, open, with jars.
   const cx = W - 62; r(cx, 3, 52, 34, "#8a6340"); r(cx + 2, 5, 48, 30, "#5e4530"); r(cx + 2, 19, 48, 2, "#C2966A"); r(cx + 2, 33, 48, 2, "#C2966A"); r(cx - 9, 2, 9, 36, OAK[1]); r(cx - 8, 4, 7, 32, "#CDA576"); r(cx - 3, 19, 1, 4, "#4c3826"); r(cx + 52, 2, 9, 36, OAK[1]); r(cx + 53, 4, 7, 32, "#CDA576"); r(cx + 54, 19, 1, 4, "#4c3826");
   [["#d9c79c", 8], ["#a9574a", 6], ["#7f9f8f", 9], ["#d8a456", 7], ["#8d9ea8", 8]].forEach(([col, h], i) => { const x = cx + 5 + i * 9; r(x, 19 - h, 6, h, col); r(x, 19 - h, 1, h, "#f4ead2"); r(x, 18 - h, 6, 1, "#6f5336"); });
@@ -307,7 +311,7 @@ const PAINT = { kitchen: kitchenScene, shop: shopScene, step: stepScene };
 // ---------- Screens ----------
 // The parts and their look are the ones in the My Week design guide. Practice things have a dashed edge, real things a solid one.
 const ICON = { back: "M15 5l-7 7 7 7", go: "M9 5l7 7-7 7", tick: "M5 12.5l4.5 4.5L19 7.5", pencil: "M4 20l1-4L16 5l3 3L8 19z", bell: "M12 11v5M12 8v.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", clock: "M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", lock: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z" };
-const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICON[n]}"/></svg>`;
+export const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICON[n]}"/></svg>`;
 const px = (id, cls = "") => `<canvas class="kt-px${cls && ` ${cls}`}" data-sprite="${esc(id)}" width="24" height="24" aria-hidden="true"></canvas>`;
 const dishBox = (rid, mine = "") => `<canvas class="kt-dish" data-dish="${rid}" ${mine} width="60" height="36" aria-hidden="true"></canvas>`;
 const btn = (k, v, words, cls = "", extra = "") => `<button type="button" class="${cls === "quiet" ? "kt-quiet" : `kt-btn ${cls}`}" data-k="${k}" data-v="${esc(v)}" ${extra}>${words}</button>`;
@@ -388,12 +392,13 @@ const backWords = (s) => (s.stage === "cupboard" ? "Back to the flat" : s.stage 
 
 // ---------- On the page ----------
 // light: "day", "evening" or "rain", so the kitchen can match the flat. Without it, day.
-export function openKitchen(root, { pot, have, out, light = "day", onDone, onBack }) {
+// It opens as a game played by hand (kitchen-hands.js). words: true starts in the word version instead. Both share one state, so either can carry on.
+export function openKitchen(root, { pot, have, out, light = "day", words = false, onDone, onBack }) {
   const s = newKitchen({ pot, have, out }), calm = matchMedia("(prefers-reduced-motion: reduce)"), sky = SKY[light] ? light : "day";
-  root.innerHTML = `<section class="kt" aria-label="Kitchen"><header class="kt-top"><button type="button" class="kt-back" data-k="back" data-v="top">${icon("back")}<span></span></button><div class="kt-where"><span class="kt-label">${icon("pencil")}Practice</span><span data-where></span><button type="button" class="kt-quiet" data-leave>Leave<span class="kt-sr"> the kitchen</span></button></div></header>
-    <div class="kt-room"><div class="kt-scene" data-light="${sky}"><canvas aria-hidden="true"></canvas></div><div class="kt-body"></div></div><p class="kt-sr" role="status"></p></section>`;
+  root.innerHTML = `<section class="kt" aria-label="Kitchen"><header class="kt-top"><button type="button" class="kt-back" data-k="back" data-v="top">${icon("back")}<span></span></button><div class="kt-where"><span class="kt-label">${icon("pencil")}Practice</span><span data-where></span><button type="button" class="kt-quiet" data-hands>Play by hand</button><button type="button" class="kt-quiet" data-leave>Leave<span class="kt-sr"> the kitchen</span></button></div></header>
+    <div class="kt-room"><div class="kt-scene" data-light="${sky}"><canvas aria-hidden="true"></canvas></div><div class="kt-body"></div></div><p class="kt-sr" role="status"></p><div class="kt-host"></div><dialog class="kt-more" aria-labelledby="kt-more-h"></dialog></section>`;
   const el = root.firstElementChild, $ = (q) => el.querySelector(q), body = $(".kt-body"), say = $("[role=status]"), box = $(".kt-scene"), canvas = $(".kt-scene canvas"), leave = $("[data-leave]");
-  let links = null, scene = null, frame = 0, tick = 0, clock = null, ended = false;
+  let hands = null, byHand = !words, been = false, links = null, scene = null, frame = 0, tick = 0, clock = null, ended = false;
 
   // The picture: whole screen pixels only. It moves in 400ms steps for under five seconds, then rests.
   const draw = () => {
@@ -413,7 +418,7 @@ export function openKitchen(root, { pot, have, out, light = "day", onDone, onBac
   const watch = new ResizeObserver(draw); watch.observe(box);
 
   const stopClock = () => { clearInterval(clock?.id); clock = null; };
-  const stop = () => { clearInterval(tick); stopClock(); watch.disconnect(); };
+  const stop = () => { clearInterval(tick); stopClock(); watch.disconnect(); hands?.close(); hands = null; };
   const finish = (fn) => { if (ended) return; ended = true; stop(); root.replaceChildren(); fn(); };
   const mmss = (ms) => { const n = Math.ceil(ms / 1000); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
   // Only for someone who is really cooking. It never stops them going on.
@@ -434,9 +439,20 @@ export function openKitchen(root, { pot, have, out, light = "day", onDone, onBac
   });
   fetch("/api/support-links").then((r) => (r.ok ? r.json() : Promise.reject())).then((j) => (links = Array.isArray(j?.links) ? j.links : []), () => (links = [])).then(() => !ended && sources());
 
+  // Everything behind the little i: why, where the fact comes from, and the ways out. The scene itself keeps to one line.
+  const more = $(".kt-more");
+  function tellMore({ step }) {
+    more.innerHTML = `<h2 id="kt-more-h" tabindex="-1">${esc(step ? fill(step.pick, s.picks) : "How to play")}</h2>${step ? `<p>${esc(fill(step.do, s.picks))}</p><p>${esc(fill(step.why, s.picks))}</p>${step.source ? `<div class="kt-paper"><h3>Where this comes from</h3><div data-src="${step.source}"></div></div>` : ""}` : `<p>Tap a thing, then tap where it goes. Or drag it there.</p><p>With keys: Tab or arrows to move, Enter to use.</p>${FICTION}`}<div class="kt-acts">${btn("close", "", "Carry on", "main")}${btn("leave", "", "Leave the kitchen")}</div>`;
+    sources(); more.showModal(); $("#kt-more-h").focus();
+  }
+  more.addEventListener("click", (e) => { const k = e.target === more ? "close" : e.target.closest("button")?.dataset.k; if (k) e.stopPropagation(); if (k === "close") more.close(); if (k === "leave") finish(() => onBack?.()); });
   // focus: places to put the keyboard, best first. None there = the heading.
   function render(focus, move) {
     stopClock();
+    const play = byHand && ["cupboard", "shop", "cook"].includes(s.stage);
+    el.classList.toggle("is-hands", play); $("[data-hands]").hidden = !["cupboard", "shop", "cook"].includes(s.stage);
+    if (!play) { hands?.close(); hands = null; }
+    else { more.open && more.close(); return (hands ??= openHands($(".kt-host"), s, { been: been || !(been = true), light: sky, calm: () => calm.matches, more: tellMore, onBack: () => finish(() => onBack?.()), onWords: () => { byHand = false; render([], "key"); }, onStage: () => render([], "key") })); }
     const n = { cupboard: 0, help: 0, shop: 1, cook: 2, home: 3 }[s.stage];
     $(".kt-back span").textContent = backWords(s); leave.hidden = s.stage === "cupboard"; $("[data-where]").textContent = `${STAGES[n]}, ${n + 1} of 4`;
     body.innerHTML = VIEW[s.stage](s);
@@ -481,6 +497,8 @@ export function openKitchen(root, { pot, have, out, light = "day", onDone, onBac
   el.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.closest(".kt-host, .kt-more")) return; // the hands look after their own
+    if ("hands" in b.dataset) { byHand = true; return render([]); }
     if (b.dataset.t) return timer(b.closest("[data-timer]"));
     if ("leave" in b.dataset || (b.dataset.k === "back" && s.stage === "cupboard")) return finish(() => onBack?.());
     if (b.dataset.k === "finish") return finish(() => onDone?.(result(s)));
