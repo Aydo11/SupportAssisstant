@@ -76,4 +76,4 @@
 @media(max-height:30em),(max-width:19.5em){.cd .cd-line{position:static}}
 
 /* links inside a sentence that matter in an emergency: a full-size target */
-.cd-tap{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
+.cd-tap{display:inline-flex;align-items:center;min-height:44px;padding-inline:10px;margin-inline:-10px}
