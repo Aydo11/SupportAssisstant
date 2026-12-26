@@ -80,13 +80,15 @@ export function advance(p, g) {
   else if ((p.left += 1) < (st.loop ?? 1)) p.f = st.from;
   else { p.left = 0; p.step = (p.step + 1) % g.steps.length; p.f = g.steps[p.step].from; }
   const now = g.steps[p.step];
-  return p.f === now.to && p.left + 1 >= (now.loop ?? 1) ? 2200 : 130; // how long to leave this picture up
+  return p.f === now.to && p.left + 1 >= (now.loop ?? 1) ? 3800 : 130; // how long to leave this picture up: the last one of a step stays while they read its words
 }
 function show(root, p, g) {
   const pic = root.querySelector(".th-pic"), b = root.querySelector(".th-play");
   if (!pic) return;
   pic.style.cssText = pic.style.cssText.replace(/background-position:[^;]*;?/, "") + at(p.f);
   root.querySelectorAll(".th-step").forEach((x, i) => (i === p.step ? x.setAttribute("aria-current", "step") : x.removeAttribute("aria-current")));
+  const now = root.querySelector(".th-now"), words = `${p.step + 1}. ${g.steps[p.step].text}`;
+  if (now && now.textContent !== words) now.textContent = words;
   if (b) b.textContent = p.on ? "Pause" : "Play";
 }
 function tick(root) {
@@ -118,7 +120,7 @@ export const thingsAtHome = {
       ${chips("open", GUIDES.map((x) => [x.id, x.title]), s.open, "What to look at")}
       ${g ? `<section class="th" aria-labelledby="th-h"><h2 id="th-h" data-focus tabindex="-1">${esc(g.title)}</h2>
         <p class="th-before"><b>First:</b> ${esc(g.before)}</p>
-        <div class="th-show"><div class="th-pic" role="img" aria-label="Moving picture: ${esc(g.title)}. Each step is shown and described below." ${sheet(g, p.f)}></div>
+        <div class="th-show"><p class="th-now" aria-hidden="true">${p.step + 1}. ${esc(g.steps[p.step].text)}</p><div class="th-pic" role="img" aria-label="Moving picture: ${esc(g.title)}. Each step is shown and described below." ${sheet(g, p.f)}></div>
           <p class="th-lost" hidden>The picture needs signal the first time. The steps still work without it.</p>
           <button type="button" class="btn ghost th-play" data-k="play" data-v="">${p.on ? "Pause" : "Play"}</button></div>
         <ol class="th-steps">${g.steps.map((x, i) => `<li><button type="button" class="th-step" data-k="step" data-v="${i}"${i === p.step ? ' aria-current="step"' : ""}><span class="th-still" role="img" aria-label="${esc(x.alt)}" ${sheet(g, x.still)}></span><span><b>${i + 1}.</b> ${esc(x.text)}</span></button></li>`).join("")}</ol>
