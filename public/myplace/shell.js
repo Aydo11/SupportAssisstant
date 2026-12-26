@@ -328,7 +328,7 @@ main.addEventListener("submit", async (e) => {
   try { await saveGoal(text); } catch { return; } // saveGoal said why; what they typed is still there
   me.seen = true; keep(); draw(first ? "flat" : "board"); say(text ? "That's on your noticeboard." : "Goal cleared.");
 });
-wide.addEventListener("change", () => { if (view.name !== "part") draw(view.name, {}, "#mp-h"); });
+wide.addEventListener("change", () => { if (view.name !== "part" && !world) draw(view.name, {}, "#mp-h"); });
 
 if (me.words) draw(me.seen ? "flat" : "start"); else game();
 // Signed in? Then their name, goal and plan. A visitor (401), or no such route: everything in practice still works.

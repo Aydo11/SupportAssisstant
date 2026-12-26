@@ -8,11 +8,11 @@ import { FLAT, FLOOR, BLOCK, VAN, WHO, PRINTS, BASE, SKY, upFlat, upStreet, flat
 // Floor maps. A box is [x0, y0, x1, y1], in floor units. near: how close the person can get to one.
 export const MAPS = {
   flat: { x0: 5, y0: 5, x1: FLOOR.w - 5, y1: FLOOR.d - 4, near: 4, solid: [[0, 0, 20, 22], [0, 24, 22, 104], [26, 0, 72, 23], [75, 8, 79, 12], [84, 1, 91, 8], [48, 40, 74, 62], [52, 76, 80, 102], [104, 90, 115, 101]] },
-  street: { x0: -60, y0: 18, x1: 585, y1: 33, near: 2, solid: [[4, 16, 34, 25], [46, 30, 48, 32], [100, 15, 142, 27], [140, 28, 150, 34], [196, 28, 198, 30]] },
+  street: { x0: -60, y0: 18, x1: 585, y1: 33, near: 2, solid: [[4, 16, 34, 25], [46, 30, 48, 32], [100, 15, 133, 27], [133, 15, 142, 22], [140, 28, 150, 34], [196, 28, 198, 30]] },
 };
 const blocked = (m, x, y) => x < m.x0 || y < m.y0 || x > m.x1 || y > m.y1 || m.solid.some(([a, b, c, d]) => x > a - m.near && x < c + m.near && y > b - m.near && y < d + m.near);
 export const free = (m, [x, y]) => !blocked(m, x, y);
-const seen = (m, a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])); for (let i = 0; i <= n; i++) if (blocked(m, a[0] + ((b[0] - a[0]) * i) / (n || 1), a[1] + ((b[1] - a[1]) * i) / (n || 1))) return false; return true; };
+const seen = (m, a, b) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) * 3); for (let i = 0; i <= n; i++) if (blocked(m, a[0] + ((b[0] - a[0]) * i) / (n || 1), a[1] + ((b[1] - a[1]) * i) / (n || 1))) return false; return true; };
 const CELL = 2;
 // The nearest place to stand, looking outwards in rings.
 export function nearest(m, [x, y]) {
@@ -87,6 +87,7 @@ const STREET_THINGS = {
   shop: { name: "Shop", mark: ({ box }) => box(2, 0, 0, 56, 15, 42, ["#fff", "#fff", "#fff"]), stand: [42, 21], look: [true, -1] },
   centre: { name: "Health centre", mark: ({ fy }) => fy(506, 15, 0, 30, 28, "#fff"), stand: [521, 20], look: [true, 1], long: true },
 };
+export const THINGS = { flat: FLAT_THINGS, street: STREET_THINGS };
 const DAYS = ["Tuesday", "Wednesday", "Thursday", "Friday"], CENTRE = 3; // the health centre is the third block along
 const ease = { out: (t) => 1 - (1 - t) ** 4, both: (t) => (t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2), line: (t) => t, soft: (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2), back: (t) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -397,7 +398,7 @@ export function openWorld(root, host) {
     items = items.filter((x) => x !== held); carry = ""; redo(); await tween(420, (f) => { env.x = ex + 26 * f; env.y = ey - 30 * f; env.alpha = 1 - f; }, ease.soft); items = items.filter((x) => x !== env);
     tellChoice(got); settle(); later();
   }
-  async function tooShort(p) { noise1.tap(); tell([`You need ${pounds(p)} more. Move money between your jars.`]); await wait(900); return moveMoney(); }
+  async function tooShort(p) { noise1.tap(); tell([`You need ${pounds(p)} more. Move money between your jars.`]); await wait(2000); return moveMoney(); }
   // The phone goes a little while after the letter is dealt with
   const later = async () => { if (st().step !== "text" || day !== 1) return; const my = ++laterId; await wait(1700); if (my === laterId && !gone && st().step === "text") buzz(); };
   let laterId = 0, used = ""; // used: what they have just used needs no name tag on top of it

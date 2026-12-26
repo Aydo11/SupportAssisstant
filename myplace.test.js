@@ -96,7 +96,7 @@ test("a card draft holds a goal and one thing to try, never how someone played",
 });
 
 test("the practice sends nothing: no server call in the engine, the week or the picture, and only the agreed ones in the page", () => {
-  for (const f of readdirSync(new URL("./public/myplace/", import.meta.url)).filter((x) => ["engine.js", "week.js", "flat.js"].includes(x))) assert.doesNotMatch(read(`myplace/${f}`), /\/api\/|fetch\(|XMLHttpRequest|sendBeacon|WebSocket/, f);
+  for (const f of readdirSync(new URL("./public/myplace/", import.meta.url)).filter((x) => ["engine.js", "week.js", "flat.js", "world.js"].includes(x))) assert.doesNotMatch(read(`myplace/${f}`), /\/api\/|fetch\(|XMLHttpRequest|sendBeacon|WebSocket/, f);
   const shell = read("myplace/shell.js"), calls = [...shell.matchAll(/["'`](\/api\/[^"'`]*)/g)].map((m) => m[1]);
   assert.deepEqual(calls.sort(), ["/api/logout", "/api/my/home", "/api/my/plan", "/api/my/prefs", "/api/support-links"]);
   assert.doesNotMatch(shell, /post\([^;]*(run|state|tried|picks)\b/, "nothing about the practice in anything posted");
