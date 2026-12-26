@@ -14,6 +14,8 @@ import { carried, nextOptions } from "./public/nextprep.js";
 import { stepEvents, independence } from "./public/outcomes.js";
 import { readBack, askAbout } from "./public/voice.js";
 import { residentSummary } from "./public/residentsummary.js";
+import { councilReport, ownWordsIn } from "./public/councilreport.js";
+import { wholeFile } from "./public/wholefile.js";
 import { partsOf, crmFrom, inOrder } from "./public/compile.js";
 
 const dee = (notes) => ({ id: "dee", name: "Dee Marsh", worker: "Jo Bloggs", risks: [], goals: [], proofs: [], notes });
@@ -177,6 +179,11 @@ test("server: what got in the way is signed as our job, with a name and a day, a
   assert.equal(n.others.length, 1);
   assert.doesNotMatch(JSON.stringify(n), /"level"/); // how they wanted to do it is for that day only
   assert.deepEqual(promises(openItems(r), "Robin", ME).map((x) => x.text), [CHECK.text]);
+  // What leaves the app: said by whom, never among Robin's own words, never on Robin's copy, and no trace of how they wanted to do it.
+  const council = JSON.stringify(councilReport(r, { noteId: n.id, by: ME, today: day(0) })), all = JSON.stringify(wholeFile(r, { today: day(0) }));
+  for (const x of [council, all]) { assert.match(x, /Ash \(family\) told us: Robin rang me about the recipe/); assert.match(x, /Cooking my gran's food/); assert.doesNotMatch(x, /Try with me|Show me|I'll try/); }
+  assert.ok(!ownWordsIn(r, [n]).some((x) => /rang me/.test(JSON.stringify(x))));
+  assert.doesNotMatch(JSON.stringify(residentSummary(r, n.id)), /rang me/);
 });
 
 test("server: next visit, our job moves with a reason, and a changed mind closes the step and is counted nowhere", async () => {

@@ -19,7 +19,7 @@ export function openGuidance({ api, r, first, onCall = "", topic = "", toast, on
   d.className = "lv-sheet sbs-dlg"; d.dataset.nokeep = ""; d.setAttribute("aria-labelledby", "sbs-h");
   const shut = () => d.close(), $ = (s) => d.querySelector(s);
   const draw = (h) => { const c = cardFor(h, topic); return `${c?.pause ? `<p><b>For this activity:</b> ${esc(c.pause)}</p>` : ""}${guidanceHtml(h?.guidance ?? null)}${!h && onCall ? `<p>Manager on call: <a href="tel:${esc(String(onCall).replace(/[^\d+]/g, ""))}"><b>${esc(onCall)}</b></a></p>` : ""}`; };
-  d.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="sbs-h" tabindex="-1">Pause and get guidance</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
+  d.innerHTML = `<div class="stack lv-sheet-in"><div class="row between sbs-top"><h2 id="sbs-h" tabindex="-1">Pause and get guidance</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
     <div id="sbs-g">${help ? draw(help) : '<div class="alert">If someone is in danger now, call <a href="tel:999"><b>999</b></a></div>'}</div>
     <div class="sbs-note"><p><b>Saving a session note does not report a concern.</b> If you are worried about ${esc(first)}, report it.</p><button type="button" class="btn ghost" data-w>${icon("warn", 20)} Report a worry</button></div>
     <button type="button" class="btn big-btn" data-x>Go back</button></div>`;

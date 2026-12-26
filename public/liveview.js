@@ -994,7 +994,7 @@ export function livePage(app, ctx) {
       toast(sent ? "Saved and sent" : "No signal: it is saved here. Phone your manager or on-call now.");
     }; }),
     // A carer, family, an advocate or another professional: kept apart from the tenant's words, all the way to the signed note.
-    other: () => openSheet(`<div class="row between"><h2 id="lv-sh">Someone else's view</h2>${close}</div><div id="lv-oth" class="stack">${othersHtml(saved.others, first)}</div>
+    other: () => openSheet(`<div class="row between"><h2 id="lv-sh">Someone else's view</h2>${close}</div><div id="lv-oth" class="stack" data-no-boxai>${othersHtml(saved.others, first)}</div>
       <button type="button" class="btn big-btn" data-x>Done</button>`, (f) => wireOthers(f.querySelector("#lv-oth"), saved, first, drawNote)),
   };
   const guidance = () => openGuidance({ api, r, first, onCall: ctx.onCall, topic: tasks[L.at] && actHere(tasks[L.at]) ? topicOf(focusText) : "", toast, onWorry: SHEETS.worry });
