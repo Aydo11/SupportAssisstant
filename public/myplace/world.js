@@ -172,11 +172,12 @@ export function openWorld(root, host) {
     dpr = devicePixelRatio || 1; const r = play.getBoundingClientRect(); W = Math.max(1, Math.round(r.width * dpr)); H = Math.max(1, Math.round(r.height * dpr)); pic.width = W; pic.height = H; pic.style.width = `${W / dpr}px`; pic.style.height = `${H / dpr}px`;
     cam.k = Math.max(1, Math.floor(at === "flat" ? Math.max(H / 232, W / 300) : Math.max(H / 245, W / 330))); cam.base = cam.k; cam.set = false; g.imageSmoothingEnabled = false; placeThings(); wake(100);
   }
+  const strip = () => (over.querySelector(".is-end")?.offsetHeight ?? 0) * dpr; // the film strip lies over the bottom of the picture
   function aim() {
-    const v = [W / cam.k, H / cam.k], c = cam.look ?? (() => { const [x, y] = up(who.x, who.y); return at === "flat" ? [x, y - 26] : [x + 8, y - 30]; })();
+    const v = [W / cam.k, (H - strip()) / cam.k], c = cam.look ?? (() => { const [x, y] = up(who.x, who.y); return at === "flat" ? [x, y - 26] : [x + 8, y - 30]; })();
     if (at !== "flat") return c;
     const fitTo = (c0, view, size, pad) => (view >= size + pad * 2 ? size / 2 : Math.min(size + pad - view / 2, Math.max(view / 2 - pad, c0)));
-    return [fitTo(c[0], v[0], FLAT.w, 8), fitTo(c[1], v[1], FLAT.h, 14) + (v[1] >= FLAT.h + 28 ? 4 : 0)];
+    return [fitTo(c[0], v[0], FLAT.w, 8), fitTo(c[1], v[1], FLAT.h, 14) + (v[1] >= FLAT.h + 28 ? 4 : 0) + strip() / 2 / cam.k];
   }
   function camera(dt) {
     const [x, y] = aim(); if (!cam.set || calm.matches) { cam.x = x; cam.y = y; cam.set = true; return false; }
@@ -252,7 +253,7 @@ export function openWorld(root, host) {
     if (after === "home") return at === "street" ? (show.arrive ? { centre: { tag: "Head home" } } : { home: { tag: "Go home" } }) : out;
     if (after === "night") return at === "flat" ? { calendar: { tag: "Next day" } } : { home: { tag: "Go home" } };
     if (show.nurse) return { phone: { tag: "Answer" } };
-    if (id === "end") return out;
+    if (id === "end") return at === "flat" && dusk && show.kept === undefined ? { noticeboard: { tag: "Keep one thing" } } : out;
     const open = options(sc(), s), outside = id === "travel" || id === "go";
     if (outside && at === "flat") return { door: { tag: "Go out" } }; if (!outside && at === "street") return { home: { tag: "Go home" } };
     if (id === "charge" && !carry) return { letter: { tag: "Letter" } };
@@ -268,15 +269,17 @@ export function openWorld(root, host) {
       m.b.setAttribute("aria-label", [h && h.tag !== m.t.name ? `${m.t.name}: ${h.tag}` : name, h?.cost].filter(Boolean).join(". ") + (h ? ". Next in your week" : "")); m.tw = 0;
       m.b.hidden = (id === "letter" && !show.letter) || (id === "table" && !done("plan") && !h) || (id === "phone" && !!show.held) || (id === "centre" && !h);
     }
-    $(".wd-day").textContent = `${DAYS[day]}${dusk ? " evening" : ""}`; el.dataset.light = dusk ? "evening" : rain() ? "rain" : "day"; el.dataset.at = at;
+    $(".wd-day").textContent = dusk ? `${DAYS[day].slice(0, 3)} evening` : DAYS[day]; el.dataset.light = dusk ? "evening" : rain() ? "rain" : "day"; el.dataset.at = at;
   }
   function placeAll(k, ox, oy) { // follows the camera. A thing that matters and is off the screen waits at the edge of it
-    const c = k / dpr, vw = W / dpr, vh = H / dpr, low = sign.hidden ? 12 : sign.offsetHeight + 26;
-    for (const m of Object.values(marks)) {
+    const c = k / dpr, vw = W / dpr, vh = H / dpr, low = sign.hidden ? strip() / dpr + 12 : sign.offsetHeight + 26;
+    const taken = []; // signs waiting at the edge step down out of the way of the others
+    for (const m of Object.values(marks).sort((a, b) => (a.away ?? 0) - (b.away ?? 0))) {
       if (m.b.hidden) continue; const isHot = m.b.classList.contains("is-hot"); let x = m.cx * c + ox / dpr, y = m.cy * c + oy / dpr;
       if (isHot || m.b.classList.contains("is-near") || m.b === document.activeElement) m.tw ||= m.tag.offsetWidth;
-      const away = isHot && (x < 8 || x > vw - 8 || y < 30 || y > vh - low); m.b.classList.toggle("is-edge", away);
+      const away = isHot && (x < 8 || x > vw - 8 || y < 30 || y > vh - low); m.b.classList.toggle("is-edge", away); m.away = away;
       if (away) { const tx = x, ty = y; x = Math.max(30, Math.min(vw - 30, x)); y = Math.max(84, Math.min(vh - low - 24, y)); m.b.dataset.way = Math.abs(tx - x) >= Math.abs(ty - y) ? (tx < x ? "left" : "right") : ty < y ? "up" : "down"; }
+      if (isHot) { const w = (m.tw || 90) / 2 + 4, mid = Math.max(w, Math.min(vw - w, x)), top = away ? y - 24 : y - m.h / 2 - 58; let t = top; if (away) for (const [a, b, c1] of taken) if (Math.abs(a - mid) < w + b && Math.abs(c1 - t) < 52) t = c1 + 52; y += t - top; taken.push([mid, w, t]); }
       const key = `${Math.round(x * dpr)},${Math.round(y * dpr)},${m.tw}`; if (key === m.seenAt) continue; m.seenAt = key;
       m.b.style.transform = `translate(${Math.round((x - (away ? 22 : m.w / 2)) * dpr) / dpr}px,${Math.round((y - (away ? 22 : m.h / 2)) * dpr) / dpr}px)`;
       const hw = (m.tw || 0) / 2 + 6, dx = Math.max(hw - x, Math.min(0, vw - hw - x)), high = y - m.h / 2 - 54 < 0; m.tag.style.left = `calc(50% + ${Math.round(x < hw ? hw - x : dx)}px)`; m.b.classList.toggle("is-low", high);
@@ -397,8 +400,8 @@ export function openWorld(root, host) {
   async function tooShort(p) { noise1.tap(); tell([`You need ${pounds(p)} more. Move money between your jars.`]); await wait(900); return moveMoney(); }
   // The phone goes a little while after the letter is dealt with
   const later = async () => { if (st().step !== "text" || day !== 1) return; const my = ++laterId; await wait(1700); if (my === laterId && !gone && st().step === "text") buzz(); };
-  let laterId = 0;
-  async function buzz() { show.buzz = true; noise1.buzz(); redo(); names(); if (!queue.length) tell(told(step().game.start, st())); lookAt(upFlat(57, 20, 20), 1100); if (navigator.vibrate && host.me.sound) navigator.vibrate([90, 60, 90]); }
+  let laterId = 0, used = ""; // used: what they have just used needs no name tag on top of it
+  async function buzz() { if (show.held || busy) return; show.buzz = true; noise1.buzz(); redo(); names(); if (!queue.length) tell(told(step().game.start, st())); lookAt(upFlat(57, 20, 20), 1100); if (navigator.vibrate && host.me.sound) navigator.vibrate([90, 60, 90]); }
 
   // ---------- Going out and coming in ----------
   async function out() {
@@ -416,9 +419,9 @@ export function openWorld(root, host) {
   async function nextDay() {
     const [x, y] = upFlat(85, 0, 48); who.reach = true; noise1.paper(); const page = { draw: (r) => { r(-7, -8, 15, 17, "#fffaf0"); r(-7, -8, 15, 5, "#b9594a"); r(-4, 0, 9, 1, "#c4bba7"); r(-4, 3, 7, 1, "#c4bba7"); }, x, y }; items.push(page);
     await tween(620, (f) => { page.x = x + Math.sin(f * 7) * 9 - 12 * f; page.y = y + 52 * f * f; page.turn = Math.sin(f * 6) * 0.5; page.alpha = f > 0.8 ? (1 - f) * 5 : 1; }, ease.line); items = []; who.reach = false;
-    const end = st().step === "end"; await dayCard(end ? "Friday" : `${step().day}${step().evening ? " evening" : ""}`, () => { day = end ? 3 : DAYS.indexOf(step().day); dusk = !end && !!step().evening; after = ""; show.lampOn = undefined; show.fridge = show.cooking = false; who.x = 86; who.y = 34; who.back = false; redo(); names(); }); begin();
+    const end = st().step === "end"; await dayCard(end ? "Friday" : `${step().day}${step().evening ? " evening" : ""}`, () => { day = end ? 3 : DAYS.indexOf(step().day); dusk = !end && !!step().evening; after = ""; used = "calendar"; show.lampOn = undefined; show.buzz = show.fridge = show.cooking = false; who.x = 86; who.y = 34; who.back = false; redo(); names(); }); begin();
   }
-  const evening = () => dayCard("Friday evening", () => { place("flat", [42, 26]); day = 3; dusk = true; after = ""; who.sit = true; who.face = 1; names(); }).then(finish);
+  const evening = () => dayCard("Friday evening", () => { place("flat", [50, 21]); day = 3; dusk = true; after = ""; who.sit = true; who.back = false; who.face = 1; used = "sofa"; names(); }).then(finish);
 
   // How each step starts, wherever they are
   async function begin() {
@@ -430,7 +433,7 @@ export function openWorld(root, host) {
     tell(told(G.start, s), step().sources);
   }
   // A look at the shop, so what changed is seen and not only told
-  async function glimpse() { const back = [who.x, who.y]; show.seen = true; leaving = "look"; await wipe(() => { place("street", [70, 20]); who.hide = true; cam.look = upStreet(24, 20, 14); cam.k = Math.max(cam.k + 1, Math.round(cam.k * 1.4)); cam.set = false; placeThings(); }); tell(told(step().game.out, st())); names(); await pause(2300); await wipe(() => { leaving = ""; place("flat", back); }); }
+  async function glimpse() { const back = [who.x, who.y]; el.classList.add("is-busy"); show.seen = true; leaving = "look"; await wipe(() => { place("street", [70, 20]); who.hide = true; cam.look = upStreet(24, 20, 14); cars = []; cam.set = false; placeThings(); }); tell(told(step().game.out, st())); names(); await wait(350); cam.look = upStreet(20, 22, 10); await zoom(2, 700); await wait(calm.matches ? 0 : 1700); await wipe(() => { leaving = ""; place("flat", back); }); used = "calendar"; if (!busy) el.classList.remove("is-busy"); }
 
   // ---------- The journey ----------
   async function payDriver(got, to, dx = 0) { const paid = got.e.after.spent - got.e.before.spent; if (!paid) return; for (let i = 0; i < 3; i++) hop({ draw: coin() }, hand(), to, 300, 12).then(noise1.clink); await wait(380); float(`−${pounds(paid)}`, [to[0] + dx, to[1] - 8]); }
@@ -483,18 +486,20 @@ export function openWorld(root, host) {
   // ---------- The end: a film strip of their own week ----------
   function finish() {
     const s = st(); day = 3; dusk = true; show.leaf = calm.matches ? 3 : 0; redo(); names(); if (!calm.matches) (async () => { await wait(900); for (let n = 1; n < 4; n++) { show.leaf = n; redo(); spark(upFlat(110, 96, 50), 3, "#c0e6a0"); await wait(260); } })();
-    film(true);
+    film(true); const t = told(sc().end.learned, s)[0]; if (t) wait(1300).then(() => { if (over.querySelector(".is-end") && who.sit) talk(t, 4200); });
   }
   function film(last) {
-    const s = st(), all = s.log.map((e, i) => ({ e: { ...e, id: host.run.picks[i].choice }, i })).filter((x) => !x.e.moved), takes = last ? [...s.takeaway, ...sc().takeaways] : [], r = openRoom(last ? "Your week" : "Go back to a decision", `wd-film${last ? " is-end" : ""}`, { soft: last, shut: last ? null : () => { closeRoom(); names(); } });
-    r.innerHTML = `${last ? told(sc().end.game.start, s).concat(told(sc().end.learned, s).slice(0, 1)).map((t, i) => `<p class="${i ? "wd-learned" : "wd-line"}">${esc(t)}</p>`).join("") : ""}<ol class="wd-strip">${all.map(({ e, i }) => { const c = sc().steps[e.step].choices.find((x) => x.id === e.id); return `<li><button type="button" data-back="${i}"><canvas aria-hidden="true"></canvas><span><b>${esc(e.day.slice(0, 3))}</b> ${esc(short(c) === "Pay it" ? "Paid the service charge" : c.kind === "split" ? e.label : short(c))}</span><span class="mp-sr">. Go back to this</span></button></li>`; }).join("")}</ol>
-      ${last ? `<div class="wd-keep" role="group" aria-label="Keep one thing for real life"><p>Keep one thing for real life:</p>${takes.map((t, i) => `<button type="button" class="wd-note" data-keep="${i}">${esc(t.title)}</button>`).join("")}</div><div class="wd-ends"><button type="button" class="wd-btn" data-w="share" hidden>Share it with my worker</button><button type="button" class="wd-btn" data-w="again">Play a new week</button></div>` : '<button type="button" class="wd-btn" data-w="shut">Carry on</button>'}`;
+    const s = st(), all = s.log.map((e, i) => ({ e: { ...e, id: host.run.picks[i].choice }, i })).filter((x) => !x.e.moved), r = openRoom(last ? "Your week" : "Go back to a decision", `wd-film${last ? " is-end" : ""}`, { soft: last, shut: last ? null : () => { closeRoom(); names(); } });
+    r.innerHTML = `<div class="wd-head"><p class="wd-line">${esc(last ? told(sc().end.game.start, s).join(" ") : "Tap a picture to go back to it.")}</p><button type="button" class="wd-btn" data-w="${last ? "again" : "shut"}">${last ? "New week" : "Carry on"}</button></div><ol class="wd-strip">${all.map(({ e, i }) => { const c = sc().steps[e.step].choices.find((x) => x.id === e.id); return `<li><button type="button" data-back="${i}"><canvas aria-hidden="true"></canvas><span><b>${esc(e.day.slice(0, 3))}</b> ${esc(short(c) === "Pay it" ? "Paid the charge" : c.kind === "split" ? e.label : short(c))}</span><span class="mp-sr">. Go back to this</span></button></li>`; }).join("")}</ol>`;
     r.querySelectorAll("canvas").forEach((c, n) => thumb(c, all[n])); const strip = r.querySelector(".wd-strip"); if (!last) strip.scrollLeft = strip.scrollWidth;
-    r.onclick = (e) => { const b = e.target.closest("[data-back]"), k = e.target.closest("[data-keep]");
-      if (b) { noise1.tap(); return goBack(Number(b.dataset.back)); }
-      if (k) { const t = takes[Number(k.dataset.keep)], ok = host.keepTake(t); r.querySelectorAll("[data-keep]").forEach((x) => x.setAttribute("aria-pressed", x === k)); r.querySelector("[data-w=share]").hidden = false; share = Number(k.dataset.keep); noise1.paper(); redo(); spark(upFlat(51, 0, 50), 8); tell(ok ? sc().end.game.kept : ["This phone won't let us keep it."]); } };
+    r.onclick = (e) => { const b = e.target.closest("[data-back]"); if (b) { noise1.tap(); goBack(Number(b.dataset.back)); } }; wake(1200);
   }
-  let share = 0;
+  // At the noticeboard on Friday evening: one note goes up, for real life
+  function pinUp() {
+    const takes = [...st().takeaway, ...sc().takeaways], back = () => { closeRoom(); film(true); names(); }, r = openRoom("The noticeboard", "wd-pin", { shut: back });
+    r.innerHTML = `<p class="wd-line">Pick one to keep for real life.</p><div class="wd-keep">${takes.map((t, i) => `<button type="button" class="wd-note" data-keep="${i}" aria-pressed="${i === show.kept}">${esc(t.title)}</button>`).join("")}</div><div class="wd-ends">${show.kept === undefined ? "" : '<button type="button" class="wd-btn" data-w="share">Share it with my worker</button>'}<button type="button" class="wd-btn" data-w="shut">Done</button></div>`;
+    r.onclick = async (e) => { const k = e.target.closest("[data-keep]"); if (!k) return; const n = Number(k.dataset.keep), ok = host.keepTake(takes[n]); noise1.paper(); for (const x of r.querySelectorAll("[data-keep]")) x.setAttribute("aria-pressed", x === k); show.kept = n; await pause(420); if (!r.isConnected) return; back(); spark(upFlat(51, 0, 50), 10); host.say(ok ? sc().end.game.kept[0] : "This phone won't let us keep it."); talk(ok ? sc().end.game.kept[0] : "This phone won't let us keep it.", 2600); };
+  }
   async function goBack(i) { over.replaceChildren(); play.inert = false; from = null; hush(); laterId++; await wipe(() => { host.back(i); enter(); }); host.say("Back at the decision. Your money, time and food are as they were."); }
   // A small picture of one decision: the place it was made, as it looked
   function thumb(c, { e, i }) {
@@ -519,11 +524,11 @@ export function openWorld(root, host) {
     cupboard: async () => { if (hot.cupboard) return busyWith(cupboardTea); who.reach = true; noise1.tap(); wake(200); tell(told(sc().places.kitchen, st())); await wait(400); who.reach = false; wake(100); },
     door: () => busyWith(out), home: () => busyWith(home),
     calendar: async () => { if (hot.calendar) return busyWith(nextDay); tell(told(sc().days[day].lines, st())); },
-    notebook: () => host.plan(), noticeboard: () => host.board(),
+    notebook: () => host.plan(), noticeboard: () => (st().step === "end" && dusk ? pinUp() : host.board()),
     fridge: async () => { show.fridge = !show.fridge; noise1.door(); redo(); if (show.fridge) { await wait(2600); if (show.fridge && !gone) { show.fridge = false; redo(); } } },
     kettle: async () => { noise1.steam(); for (let i = 0; i < 14; i++) { steam(8, 30, 34); await wait(110); } },
     lamp: () => { show.lampOn = !(show.lampOn ?? dusk); noise1.tap(); redo(); },
-    sofa: () => { who.x = 42; who.y = 26; who.sit = true; who.back = false; puff(4); noise1.step(); redo(); },
+    sofa: () => { who.x = 50; who.y = 21; who.sit = true; who.back = false; puff(4); noise1.step(); redo(); },
     picture: () => { const at1 = PRINTS.findIndex(([k]) => k === (host.me.print ?? "hills")); host.me.print = PRINTS[(at1 + 1) % PRINTS.length][0]; host.keep(); noise1.tap(); redo(); },
     plant: () => { noise1.paper(); const [x, y] = upFlat(110, 96, 34); for (let i = 0; i < 6; i++) bits.push({ x: x - 8 + Math.random() * 16, y, vx: (Math.random() - 0.5) * 20, vy: 4, g: 30, t: 0, ms: 700, w: 2, c: "#7bab69" }); wake(700); },
     stop: () => choose("stop"), rank: () => choose("rank"), road: () => choose("road"),
@@ -535,7 +540,7 @@ export function openWorld(root, host) {
     if (busy) { rush = true; return; } const t = things()[id]; if (!t) return;
     noise1.tap(); wake(300); const m = marks[id]; m.b.classList.remove("is-hit"); void m.b.offsetWidth; m.b.classList.add("is-hit"); // the thing answers at once, before anyone has walked anywhere
     if (path.length && going === id) return void (rush = true); // tapped again: hurry up
-    going = id; const ok = await walkTo(t.stand); if (!ok || gone) return;
+    cam.look = null; going = id; const ok = await walkTo(t.stand); if (!ok || gone) return;
     going = ""; if (busy) return; used = id; who.back = t.look[0]; who.face = t.look[1]; await DO[id]?.();
   }
   let going = "";
@@ -567,7 +572,6 @@ export function openWorld(root, host) {
   // A thing the Tab key reaches comes into view
   on(box, "focusin", (e) => { const id = e.target.closest(".wd-thing")?.dataset.id; if (!id || !e.target.matches(":focus-visible")) return; const [x0, y0, x1, y1] = shape(id).box; cam.look = [(x0 + x1) / 2, (y0 + y1) / 2]; marks[id].tw = 0; wake(900); }); on(box, "focusout", () => { if (!leaving) cam.look = null; wake(700); });
   // The nearest thing gets its name tag
-  let used = ""; // what they have just used needs no name tag on top of it
   const closest = () => { let best = "", far = at === "flat" ? 17 : 14; for (const [id, m] of Object.entries(marks)) { if (m.b.hidden) continue; const d = Math.hypot(m.t.stand[0] - who.x, m.t.stand[1] - who.y); if (d < far) { far = d; best = id; } } if (best === used) best = ""; else if (best) used = ""; if (best === near) return; marks[near]?.b.classList.remove("is-near"); near = best; if (best) { marks[best].tw = 0; marks[best].b.classList.add("is-near"); if (keys.size) host.say(marks[best].b.getAttribute("aria-label")); } };
   const watch = setInterval(() => { if (!gone && !document.hidden) closest(); }, 160);
 
@@ -578,7 +582,7 @@ export function openWorld(root, host) {
   }
   const W1 = {
     menu: () => menuOpen(menu.hidden, true), words: () => host.words(), film: () => { menuOpen(false); if (busy) return; film(st().step === "end"); }, sound: () => { host.me.sound = !host.me.sound; host.keep(); menuOpen(true); noise1.clink(); host.say(`Sound ${host.me.sound ? "on" : "off"}`); menu.querySelector("[data-w=sound]").focus(); },
-    again: () => { menuOpen(false); over.replaceChildren(); play.inert = false; from = null; laterId++; host.again(); enter(); }, plan: () => host.plan(), leave: () => host.leave(), share: () => host.share(share), shut: () => over.firstElementChild?.shut?.(), next: () => { nextLine(); if (sign.hidden || $(".wd-next").hidden) play.focus({ preventScroll: true }); },
+    again: () => { menuOpen(false); over.replaceChildren(); play.inert = false; from = null; laterId++; host.again(); enter(); }, plan: () => host.plan(), leave: () => host.leave(), share: () => host.share(show.kept), shut: () => over.firstElementChild?.shut?.(), next: () => { nextLine(); if (sign.hidden || $(".wd-next").hidden) play.focus({ preventScroll: true }); },
     about: () => { const ids = src, r = openRoom("More about this", "wd-about", { shut: () => { closeRoom(); names(); } }), s = st().step === "end" ? null : step(); r.innerHTML = `<div class="wd-page">${s ? `<p>${esc(fill(s.ask, st()))}</p>` : ""}<div class="mp"></div><button type="button" class="wd-btn" data-w="shut">Close</button></div>`; host.sources(r.querySelector(".mp"), ids); },
   };
   on(el, "click", (e) => { const b = e.target.closest("[data-w]"); if (b) { noise1.tap(); return W1[b.dataset.w]?.(); } if (!menu.hidden && !e.target.closest(".wd-menu")) menuOpen(false); });
@@ -586,7 +590,7 @@ export function openWorld(root, host) {
   // ---------- In ----------
   function enter() { // set the picture up for wherever the week is
     const s = st(), id = s.step; after = carry = leaving = ""; show = {}; busy = false; keys.clear(); tweens = []; hush(); mins.hidden = true; who.hold = ""; who.hide = false;
-    if (id === "end") { place("flat", [42, 26]); day = 3; dusk = true; who.sit = true; return finish(); }
+    if (id === "end") { place("flat", [50, 21]); day = 3; dusk = true; who.sit = true; who.back = false; used = "sofa"; return finish(); }
     day = DAYS.indexOf(step().day); dusk = !!step().evening; const outside = (id === "travel" && s.log.length && host.wasBack) || id === "go" && host.wasBack; host.wasBack = false;
     if (outside) { place("street", [84, 24]); names(); return whenOut(); }
     place("flat", id === "plan" ? [86, 40] : [84, 32]); names(); begin();
