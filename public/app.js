@@ -116,7 +116,15 @@ const COPY = ["/api/residents", "/api/staff-photos", "/api/form-sets"];
 const NEEDS_SIGNAL = "Needs signal: your answers are safe, this runs when you're back online.";
 const noSignal = (fallback) => (e) => (e.offline ? fallback : Promise.reject(e)); // a part of a page that can be left out with no signal
 const keepsCopy = () => user().role === "worker"; // never a manager's, auditor's, agent's or RSL's view
-async function api(path, body) {
+// A second tap while the same thing is still being saved waits for the first: on a slow signal it used to be saved twice.
+const saving = new Map();
+function api(path, body) {
+  if (!body) return callApi(path);
+  const key = path + JSON.stringify(body);
+  if (!saving.has(key)) saving.set(key, callApi(path, body).finally(() => saving.delete(key)));
+  return saving.get(key);
+}
+async function callApi(path, body) {
   const base = path.split("?")[0];
   let res;
   try { res = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}); } catch {
@@ -3265,7 +3273,7 @@ async function attemptPage(id) {
       await load();
       toast(proofFailed ? "Saved, but the proof did not upload. Add it from Proofs." : out.managerTold ? `Saved. It is on ${out.managerTold.name}'s list as Urgent.` : "Saved");
       location.hash = `#/visit/${id}/${out.noteId}`;
-    } catch (err) { $("#av-msg").innerHTML = `<div class="alert">${esc(err.offline ? "No signal, so it is not saved yet. Keep this page open and try again when you have signal." : err.message)}</div>`; }
+    } catch (err) { if ($("#av-msg")) $("#av-msg").innerHTML = `<div class="alert">${esc(err.offline ? "No signal, so it is not saved yet. Keep this page open and try again when you have signal." : err.message)}</div>`; }
   };
 }
 

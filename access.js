@@ -52,7 +52,7 @@ export const ROUTE_ROLES = {
   "GET /api/folders": READERS, "POST /api/folders": ["manager", "admin"], // "Our folders" (folders.js): staff see them, managers and admins change them
   "GET /api/weekly": ALL, "POST /api/weekly/summary": ALL, // weekly report: the RSL and the agent get figures only (weekly.js)
   "POST /api/sheet": SHEET_MAKERS, "POST /api/sheet/lang": SHEET_MAKERS, "POST /api/sheet/save": SHEET_MAKERS, // the two sheets for a resident to keep (sheets.js)
-  "POST /api/review": FILE_WRITERS, "POST /api/review/late": FILE_WRITERS, "POST /api/review/signoff": LEADS, // quarterly review (public/review.js)
+  "POST /api/review": ["worker", "manager", "admin"], "POST /api/review/late": ["worker", "manager", "admin"], "POST /api/review/signoff": ["manager", "admin"], // quarterly review (public/review.js)
   "GET /api/mytodos": READERS, "POST /api/mytodos": READERS, "POST /api/concern": FILE_WRITERS, // own to-do list; a safeguarding concern on a tenant they can see
   "POST /api/audit": AUDIT, "POST /api/supportlog": AUDIT, "POST /api/day/run": AUDIT, "POST /api/worker/signoff": LEADS,
   "GET /api/day": ALL, "GET /api/workers": ALL, "GET /api/worker": READERS, // workers: their own; agent and RSL: counts only

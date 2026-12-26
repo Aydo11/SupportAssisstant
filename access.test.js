@@ -48,9 +48,9 @@ test("the agent's digest keeps the figure, not the words", () => {
   assert.equal(agentLine({ text: "No contact for 9 days.", href: "#/residents/a" }).href, "#/residents");
 });
 test("the auditor has every right a manager has; only managers, auditors and admins sign off audit tasks", () => {
-  // Exceptions, asked for: a provider's own forms are read by the auditor, never filled in or signed (provforms.js); "Our folders" on the Residents page are changed by managers and admins only (folders.js), and
+  // Exceptions: quarterly reviews are read, never written (docs/access-levels.md). Asked for: a provider's own forms are read by the auditor, never filled in or signed (provforms.js); "Our folders" on the Residents page are changed by managers and admins only (folders.js), and
   // the next visit is booked by the people who run it: the key worker, cover, a manager or an admin. The sheets a resident keeps are made by the same people (sheets.js).
-  for (const [route, roles] of Object.entries(ROUTE_ROLES)) if (roles.includes("manager") && !["POST /api/folders", "POST /api/book", "POST /api/provform/draft", "POST /api/provform/sign", "POST /api/provform/pack", "POST /api/provform/keep"].includes(route) && !route.startsWith("POST /api/sheet")) assert.ok(roles.includes("auditor"), route);
+  for (const [route, roles] of Object.entries(ROUTE_ROLES)) if (roles.includes("manager") && !["POST /api/review", "POST /api/review/late", "POST /api/review/signoff", "POST /api/folders", "POST /api/book", "POST /api/provform/draft", "POST /api/provform/sign", "POST /api/provform/pack", "POST /api/provform/keep"].includes(route) && !route.startsWith("POST /api/sheet")) assert.ok(roles.includes("auditor"), route);
   assert.equal(actionProblem({ role: "auditor" }, { op: "add" }), null);
   assert.equal(actionProblem({ role: "auditor" }, { op: "signoff" }), null);
   assert.match(actionProblem({ role: "worker" }, { op: "signoff" }), /Only a manager/);
@@ -186,6 +186,13 @@ test("server: the RSL gets no names anywhere, search, digest and exports include
 });
 
 test("server: file downloads are scoped, and opening someone else's file is logged", async () => {
+  assert.equal((await call("priya.shah", "/api/review", { id: "alex", q: 1 })).status, 403, "an auditor reads reviews, never writes them");
+  for (const odd of ["x", 5]) assert.equal((await call("jo.bloggs", "/api/mytodos", odd)).status, 400, "a broken request is refused, not a crash");
+  const d0 = new Date().toISOString().slice(0, 10), risk = (await call("alex.reid", "/api/residents")).json.find((r) => r.id === "alex").risks[0].name;
+  const entry = await call("alex.reid", "/api/entry", { id: "alex", type: "Safeguarding", date: d0, mode: "In Person", text: "Made up", toldWho: "Team", toldWhen: d0, reference: "R1", condition: "ok", repairs: "None", reason: "because", outcome: "done", risks: [risk], followUp: "" });
+  assert.equal(entry.status, 200, entry.text);
+  const day = await call("lee.turner", "/api/day"); // the agent gets counts: no session titles or findings
+  assert.ok(day.json.live.items.length); assert.ok(!/Safeguarding|Alex/.test(JSON.stringify(day.json.live)), "no titles or names");
   const fake = await call("jo.bloggs", "/api/proofs", { id: "alex", by: "x", name: "letter.pdf", type: "application/pdf", data: Buffer.from("MZ a renamed program").toString("base64") });
   assert.equal(fake.status, 400, "a file must be what its name says");
   const proof = await call("jo.bloggs", "/api/proofs", { id: "alex", by: "x", name: "letter.png", type: "image/png", data: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("made up")]).toString("base64") });

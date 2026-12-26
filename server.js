@@ -698,7 +698,7 @@ const caseRows = () => {
 const caseCtx = (p) => ({ today: todayIso(), team: p.team ? teamUnder(store._staff, p.team).add(p.team) : null,
   folder: p.folder ? store._folders?.find((f) => f.id === p.folder) ?? { props: [], people: [] } : null }); // a deleted folder matches no one
 const forReview = (r) => { const s = state(r.id); return { ...r, notes: allNotes(r), proofs: allProofs(r), reviews: s.reviews ?? [], assessments: s.assessments ?? r.assessments ?? [], baseline: s.baseline ?? r.baseline }; };
-const weeksOf = (url) => Number(url.searchParams.get("weeks")) || 8;
+const weeksOf = (url) => Math.min(Math.max(Math.floor(Number(url.searchParams.get("weeks"))) || 8, 1), 52);
 // Reminders first: their once-a-day save starts a fresh people() list, which the runs below then fill for the pages after.
 const dailyTick = () => { remindTick(); addRuns(tick((store.dayAudits ??= []), () => people(), new Date(), CLOSE)); };
 
@@ -2210,7 +2210,8 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     // The page shows one run: today's live one, or else the saved run picked (?run=), as the page picked it. That run is cut down to
     // this person; the day's other saved runs are just their kind and time (for the links), and other days just their dates.
     const shown = live ? null : dayRuns.find((_, i) => i === pick) ?? dayRuns.findLast((x) => x.kind === "close") ?? dayRuns.at(-1);
-    return { today, day, closeAt: CLOSE, live, shown: shown ? { ...scopeRun(shown, me), index: dayRuns.indexOf(shown) } : null, saved: dayRuns.map((x) => ({ kind: x.kind, at: x.at })),
+    const cut = (x) => (["agent", "rsl"].includes(me.role) ? countsOnly(x) : x);
+    return { today, day, closeAt: CLOSE, live: live && cut(live), shown: shown ? { ...cut(scopeRun(shown, me)), index: dayRuns.indexOf(shown) } : null, saved: dayRuns.map((x) => ({ kind: x.kind, at: x.at })),
       days: [...new Set(runs.map((x) => x.day))].sort().reverse().slice(0, 60), trend: trend(list, today) };
   },
   // On demand: adds a new dated run. Earlier runs are kept as they were.
@@ -2504,6 +2505,9 @@ const govFor = () => {
   return gov.g;
 };
 // A saved day-audit run cut down to the tenants this person may see. shortcut: the run's overall counts stay whole-organisation (figures, no names).
+// The managing agent and the RSL see how many, never which session or what was found: the titles say too much ("Safeguarding").
+const countsOnly = (run) => ({ day: run.day, kind: run.kind, at: run.at, closeAt: run.closeAt, closed: run.closed, dayClosed: run.dayClosed, counts: run.counts, files: [], workers: [], overTime: [], unsignedAfterClose: [],
+  items: run.items.map(({ status, signed }) => ({ status, signed })), carried: run.carried.map(() => ({})), findings: run.findings.map(() => ({})) });
 const scopeRun = (run, me) => {
   if (["admin", "auditor"].includes(me.role)) return run;
   const byId = new Map(residents.map((r) => [r.id, r])), ok = (x) => { const r = byId.get(x.id); return r && me.see(r); }, keep = (k) => (run[k] ?? []).filter(ok);
@@ -3077,7 +3081,8 @@ createServer((req, res) => used.run(new Set(), async () => {
       if (req.method === "POST") {
         let raw = "";
         for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" || url.pathname === "/api/form-pack" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/form-words" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/provform/sign" || url.pathname === "/api/provform/keep" || url.pathname === "/api/proofs" || url.pathname === "/api/sheet/save" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "That is too big to send. Files can be up to 10 MB each. Try a smaller file, or send fewer at once." }); }
-        body = raw ? JSON.parse(raw) : {};
+        try { body = raw ? JSON.parse(raw) : {}; } catch { body = null; }
+        if (typeof body !== "object" || !body) bad("That did not come through properly. Try again.");
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
         if (me && url.pathname !== "/api/staff") body.role = me.role; // a role sent by the browser is never trusted (the staff form sets someone else's role)
