@@ -130,3 +130,9 @@ test("server: blank forms for staff, the finished pages filed with what was type
   await new Promise((k) => setTimeout(k, 500));
   assert.deepEqual(files(dir).filter((f) => /QQ ?123456C|QQ 12 34 56 C/.test(readFileSync(f, "latin1"))), []);
 });
+
+test("a long name goes small on the form, never onto an added page", () => {
+  const sp = { code: "X-1", title: "Made up", at: ["name"], sections: [["", [{ key: "name", label: "Name" }]]] }, who = "Bartholomew Featherstonehaugh-Smythe";
+  const out = layout(sp, { pages: 1, items: [{ f: 0, b: [[1, 0, 0, 115, 11]] }] }, { v: { name: who }, rows: [], checks: [], missed: [] }, { worker: "Jo" }, (s, z) => s.length * z * 0.5);
+  assert.equal(out.more.length, 0); assert.equal(out.ops.map((o) => o.t).join(" "), who);
+});

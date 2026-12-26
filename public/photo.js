@@ -11,6 +11,10 @@ const sniff = (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? "image/jp
   : b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 ? "image/png"
   : String.fromCharCode(...b.slice(0, 4)) === "RIFF" && String.fromCharCode(...b.slice(8, 12)) === "WEBP" ? "image/webp" : "";
 
+// The same for any upload. A PDF may have a few stray bytes before its mark; a Word file is a zip.
+export const isReally = (type, b) => type === "application/pdf" ? String.fromCharCode(...b.slice(0, 1024)).includes("%PDF")
+  : type.startsWith("image/") ? sniff(b) === type : b[0] === 0x50 && b[1] === 0x4b;
+
 // bytes: Uint8Array (a Buffer on the server). Returns the file extension, or throws a plain-English 400.
 export function checkPhoto(type, bytes) {
   const bad = (m) => { throw Object.assign(new Error(m), { status: 400 }); };

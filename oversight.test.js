@@ -69,7 +69,7 @@ test("itemsFor: an open AI safeguarding flag on an unsigned draft is an urgent m
   const r = { ...base, flags: [{ status: "open", type: "safeguarding", source: "ai", noteId: "draft", reason: "Says a visitor took her bank card" },
     { status: "open", type: "safeguarding", source: "pattern", noteId: "draft", reason: "Word check" }, { status: "resolved", type: "safeguarding", source: "ai", noteId: "draft", reason: "Old" }] };
   const sg = itemsFor(r, "2026-12-10").filter((x) => x.kind === "Safeguarding flag");
-  assert.equal(sg.length, 1);
+  assert.equal(sg.length, 2); // the word check's worry waits for a manager too; the resolved one does not
   assert.equal(sg[0].level, 0);
   assert.equal(sg[0].href, "#/check/t1");
   assert.match(sg[0].text, /bank card/);

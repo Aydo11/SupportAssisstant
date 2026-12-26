@@ -157,7 +157,7 @@ export function formProblem(spec, parts, data, paper = false) {
   if (spec.total) {
     const [total, bits] = spec.total, p = (k) => Math.round(Number(pounds(v[k])) * 100), label = (k) => fieldsOf(spec).find((x) => x.key === k).label;
     const none = [...bits, total].find((k) => !v[k]);
-    if (none && !paper) return `Add the amount for "${label(none)}". Type 0 if there is none.`;
+    if (none && !paper) return `Find out the amount for "${label(none)}" before they sign, as they are agreeing to pay it. Type 0 only if you know there is no charge.`;
     const sum = bits.reduce((a, k) => a + p(k), 0);
     if (!none && bits.length > 1 && sum !== p(total)) return `The parts add up to £${(sum / 100).toFixed(2)}, but the total says £${pounds(v[total])}. Check the amounts.`;
   }

@@ -98,7 +98,7 @@ export function layout(spec, map, data, m, measure) {
     // A date that only fits small in words goes in figures: 23/02/2001.
     const long = !a.far && fitText(a.t, it, measure);
     if (long && (!long.fits || long.z < 8)) { const s = a.t.replace(/\b(\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})\b/g, (_, d, mo, y) => `${d.padStart(2, "0")}/${MONTHS[mo]}/${y}`); const f = fitText(s, it, measure); if (s !== a.t && f.fits && !(long.fits && long.z >= f.z)) a.t = s; }
-    const f = fitText(a.t, a.far ? { b: [it.b[0]] } : it, measure);
+    const f = fitText(a.t, a.far ? { b: [it.b[0]] } : it, measure, undefined, a.key === "name" ? 5 : MIN); // a long name goes small: a form must show who it is for
     if (f.fits && !a.far) { put(it, f.lines, f.z, f.rows); continue; }
     // Too long: the whole answer goes on the added page, and the form says which page.
     const q = a.key ? pageOf(a.key, a.t) : pageOf("", a.t), box = a.far ? { b: [it.b[0]] } : it, note = (t) => fitText(t, box, measure, 8, 5);

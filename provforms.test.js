@@ -85,7 +85,7 @@ test("amounts are typed by staff and must add up; nothing is worked out for them
   const p = parseWording(spec("SD8"), "x"), v = { name: "Ann", utilities: "10", support: "15.50", total: "25.50" };
   assert.equal(formProblem(spec("SD8"), p, { v, rows: [], checks: [] }), "");
   assert.match(formProblem(spec("SD8"), p, { v: { ...v, total: "26" }, rows: [], checks: [] }), /add up to £25\.50, but the total says £26\.00/);
-  assert.match(formProblem(spec("SD8"), p, { v: { ...v, total: "" }, rows: [], checks: [] }), /Add the amount for "Total a week"/);
+  assert.match(formProblem(spec("SD8"), p, { v: { ...v, total: "" }, rows: [], checks: [] }), /Find out the amount for "Total a week"/);
   assert.match(formProblem(spec("SD8"), p, { v: { ...v, support: "lots" }, rows: [], checks: [] }), /type an amount/);
 });
 

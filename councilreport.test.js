@@ -41,6 +41,8 @@ test("the pack: forms and proofs in, staff-only files out, concern files and wor
   assert.deepEqual(d.map((x) => [x.name, x.on, x.got]), [["Licence.pdf", true, true], ["order.pdf", true, true], ["listed only.pdf", false, false], ["bruise.jpg", false, true]]);
   const t = words(councilReport(who, { ...span, docs: d.filter((x) => x.on) }));
   assert.match(t, /Documents sent with this report \(2\)/); assert.ok(!t.includes("bruise.jpg"), "a file name can say too much");
+  // A signed provider form is a proof with its form code: it is fetched as a proof, not as an uploaded form.
+  assert.deepEqual(councilDocs(r([], { proofs: [{ name: "SD-2.pdf", key: "k", file: "f", form: "SD-2", folder: "licence", date: "2026-03-02" }] }), span).map((x) => [x.on, !!x.f.isForm]), [[true, false]]);
   assert.deepEqual(councilDocs(who, { noteId: "a" }).map((x) => x.name), ["order.pdf"]);
   const csv = visitsCsv(who, span); assert.match(csv, /02\/03\/2026,10:00,11:05,65/); assert.ok(!csv.includes("cousin"));
 });

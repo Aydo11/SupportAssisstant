@@ -126,7 +126,7 @@ test("server: a sent referral is signed as a waiting action under What we did, n
 
 test("server: a file is signed with what it shows and its step; told or seen goes in the note but never counts as proof", async () => {
   const risk = await open("kit"), steps = liveSteps((await resident("kit")).prep), step = steps[1].title;
-  const up = (await call("/api/proofs", { id: "kit", name: "letter.png", type: "image/png", data: Buffer.from("fake picture").toString("base64"), by: "Jo Bloggs" })).json;
+  const up = (await call("/api/proofs", { id: "kit", name: "letter.png", type: "image/png", data: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("made up")]).toString("base64"), by: "Jo Bloggs" })).json;
   const body = { id: "kit", proofFiles: [up.file], proofNames: [up.name], proofAbout: [{ file: up.file, shows: "Letter or document", step }, { file: "someone-else.png", shows: "Letter or document" }], evidence: [{ kind: "told", what: "Rang the office", step }, { kind: "saw", step: "Not a step" }] };
   const only = await call("/api/write", visit(risk, { ...body, proofFiles: [], proofNames: [] }));
   assert.match(only.json.note.sections.find((x) => x.heading === "Proof").text, /Talk only: no proof yet\. Evidence with no file: Kit told me: Rang the office/);

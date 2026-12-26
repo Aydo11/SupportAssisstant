@@ -80,7 +80,7 @@ const late = (s, concern) => (s.lateEntries ?? []).flatMap((l) => [{ p: `LATE EN
 export function councilDocs(full, { from = "", to = "", noteId = "" } = {}) {
   const r = noStaffFiles(full), all = sessions(r), worry = new Set(all.filter((s) => hasConcern(r, s)).flatMap((s) => [s.id, ...s.proofs.map((p) => p.key)]));
   const inside = (d) => (!from || d >= from) && (!to || d <= to), mine = noteId ? new Set(all.find((s) => s.id === noteId)?.proofs.map((p) => p.key)) : null;
-  const files = [...(r.files ?? []).map((f) => ({ ...f, form: true })), ...(r.proofs ?? [])].map((f) => ({ f, name: f.name, date: (f.date ?? f.uploadedAt ?? "").slice(0, 10), kind: folderName(f.folder ?? "proof", r.formSet), proof: (f.folder ?? "proof") === "proof", got: !!f.file, worry: worry.has(f.noteId) || worry.has(f.key) }))
+  const files = [...(r.files ?? []).map((f) => ({ ...f, isForm: true })), ...(r.proofs ?? [])].map((f) => ({ f, name: f.name, date: (f.date ?? f.uploadedAt ?? "").slice(0, 10), kind: folderName(f.folder ?? "proof", r.formSet), proof: (f.folder ?? "proof") === "proof", got: !!f.file, worry: worry.has(f.noteId) || worry.has(f.key) }))
     .filter((d) => (mine ? mine.has(d.f.key) : !d.proof || inside(d.date)));
   const sheets = noteId ? [] : (r.materials ?? []).filter((m) => !m.archived && statusOf(m) === "completed").map((m) => { const v = current(m); return { sheet: v, name: `${v.sheet.title}.pdf`, date: (v.at ?? "").slice(0, 10), kind: "Worksheet", got: true, own: true }; }).filter((d) => inside(d.date));
   return [...files.sort((a, b) => a.proof - b.proof || a.date.localeCompare(b.date)), ...sheets].map((d, i) => ({ ...d, key: String(i), on: d.got && !d.worry && !d.own && !d.f?.unsigned }));

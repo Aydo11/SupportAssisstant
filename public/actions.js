@@ -414,7 +414,7 @@ async function councilZip(r, span, docs, today, say) {
   for (const [i, x] of docs.entries()) {
     if (x.note) { list.push(x); continue; }
     say(`Adding documents ${i + 1} of ${docs.length}…`);
-    const res = x.sheet ? null : await fetch(`/api/${x.f.form ? "form-file" : "proof-file"}?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(x.f.file)}`).catch(() => null);
+    const res = x.sheet ? null : await fetch(`/api/${x.f.isForm ? "form-file" : "proof-file"}?id=${encodeURIComponent(r.id)}&file=${encodeURIComponent(x.f.file)}`).catch(() => null);
     if (!x.sheet && !res?.ok) { list.push({ ...x, note: "could not be added" }); continue; }
     list.push(x);
     out.push({ name: `Documents/${String(list.length).padStart(2, "0")} ${safe(x.name)}`, data: x.sheet ? await bytes(new Blob([makePdf(sheetBlocks(x.sheet.sheet, { fill: x.sheet.fill }), `Pathway material. ${sourceLabel(x.sheet.sheet)}.`)])) : await bytes(res) });

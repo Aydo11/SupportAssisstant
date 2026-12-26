@@ -36,7 +36,7 @@ import { useSpecs, allSpecs, buildSpec, specsFor, specOf, fieldsOf, cleanData, f
 import { readBlank, readBack, lostClauses } from "./formwords.js";
 import { actionOp, withPlans, actionState } from "./public/todo.js";
 import { personalOp } from "./public/planner.js";
-import { checkPhoto, currentPhoto, photoRequest } from "./public/photo.js";
+import { checkPhoto, isReally, currentPhoto, photoRequest } from "./public/photo.js";
 import { deflateSync, crc32 } from "node:zlib";
 import { aiRoutes, NO_RESIDENT } from "./airoutes.js";
 import { sheetRoutes } from "./sheets.js";
@@ -749,6 +749,7 @@ const fileProof = (r, b, hit = null) => {
   if (!by) bad("Add your name.");
   if (!["application/pdf", "image/png", "image/jpeg", "image/webp", DOCX].includes(b.type)) bad(`${name}: upload a PDF, a Word file (.docx), or a PNG, JPEG or WebP image.`);
   if (typeof b.data !== "string" || b.data.length * 0.75 > 10e6) bad(`${name} is over 10 MB.`);
+  if (!isReally(b.type, Buffer.from(b.data.slice(0, 1400), "base64"))) bad(`${name} is not really the kind of file its name says. Open it to check, then save it again as a PDF, Word file or picture.`);
   if (b.noteId && !allNotes(r).some((n) => n.id === b.noteId)) bad("That session is not on file.");
   const s = state(r.id), at = new Date().toISOString(), bytes = Buffer.from(b.data, "base64");
   const takenAt = b.takenAt ? offlineStamp(b.takenAt, new Date(Date.now() - SESSION_RULES.lateEntryHours * 36e5).toISOString()) : null; // taken with no signal, sent later
@@ -948,7 +949,7 @@ const routes = {
   // Exports are built in the browser from the stored records; each one is logged here (append-only), nothing else changes.
   "POST /api/export-log": (r, b, _, who) => {
     const format = String(b.format ?? "");
-    if (!["summary", "text", "pdf", "csv", "zip"].includes(format)) bad("Unknown export format.");
+    if (!["summary", "text", "pdf", "csv", "sheet", "zip"].includes(format)) bad("Unknown export format.");
     (store._aiLog ??= []).push({ at: new Date().toISOString(), who: who.name, role: who.role, action: "export", what: `${r.name}: ${String(b.what ?? "").slice(0, 200)}`, outcome: format, residentId: r.id });
     save();
     return { ok: true };
@@ -3075,7 +3076,7 @@ createServer((req, res) => used.run(new Set(), async () => {
       let body = {};
       if (req.method === "POST") {
         let raw = "";
-        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" || url.pathname === "/api/form-pack" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/form-words" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/provform/sign" || url.pathname === "/api/provform/keep" || url.pathname === "/api/proofs" || url.pathname === "/api/sheet/save" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "Too large" }); }
+        for await (const chunk of req) { raw += chunk; if (raw.length > (url.pathname === "/api/forms" || url.pathname === "/api/intake/read" || url.pathname === "/api/roommatch" || url.pathname === "/api/form-pack" ? 42e6 : /photo$/.test(url.pathname) || url.pathname === "/api/import" || url.pathname === "/api/form-words" || url.pathname === "/api/requests/match" ? 7.2e6 : url.pathname === "/api/provform/sign" || url.pathname === "/api/provform/keep" || url.pathname === "/api/proofs" || url.pathname === "/api/sheet/save" || url.pathname === "/api/requests/update" || url.pathname === "/api/rsl/council" || url.pathname === "/api/sort" || url.pathname === "/api/chats/send" ? 14e6 : url.pathname === "/api/supportlog" ? 6e6 : 1e6)) return send(413, { error: "That is too big to send. Files can be up to 10 MB each. Try a smaller file, or send fewer at once." }); }
         body = raw ? JSON.parse(raw) : {};
         // Names on signatures and audit trails are the signed-in person's, whatever the form said.
         if (me) for (const k of ["by", "signedBy", "author"]) if (k in body) body[k] = me.name;
