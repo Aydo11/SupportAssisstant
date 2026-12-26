@@ -1,4 +1,3 @@
-import { otherLine } from "./sidebyside.js";
 // The resident's own voice in a visit: questions that sound like talk, what's going well, how they felt it went,
 // the read-back before they sign, and whose idea each next step was. Pure: shared by the pages, the server and the tests.
 
@@ -88,7 +87,7 @@ export function readBack(note, steps = [], { first = "you", worker = "", input =
     own && { label: "What you did", text: own },
     input.agreed?.matters && { label: "What matters to you", text: `“${input.agreed.matters}”` },
     input.agreed?.helped && { label: "What would tell you it helped", text: `“${input.agreed.helped}”` },
-    ...(input.others ?? []).map((o) => ({ label: "What someone else told us", text: otherLine(o) })), // never read as their words
+    // What someone else told us is not read out: it may be private to them. The sign page says it goes in the record.
     came && { label: "What came of it", text: came },
     ...steps.filter((x) => x?.text).map((x) => ({ label: "What's next", text: `${toYou(firstSentence(x.text, 200), first).replace(/\.$/, who(x.who) || x.due ? "" : ".")}${who(x.who) ? `. Who: ${who(x.who)}` : ""}${x.due ? `. By: ${dayName(x.due)}` : ""}` })),
   ].filter((l) => l && !STAFF_ONLY.test(l.text) && !/NOT GIVEN/.test(l.text)); // a gap is for the worker to fill, not to read out

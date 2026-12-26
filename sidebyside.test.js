@@ -104,7 +104,7 @@ test("someone else's view is kept apart: named, never in quote marks, never in t
   assert.match(n.rmsDetails, /x\n\nSomeone else's view: Ann [^]*\n\nNext steps: y$/);
   assert.ok(partsOf(n.rmsDetails, "Dee").some((p) => p.heading === "Someone else's view")); assert.ok(inOrder(n.rmsDetails, "Dee")); assert.match(crmFrom(n.rmsDetails, "Dee"), /He looks thin/);
   const lines = readBack({ sections: [] }, [], { first: "Dee", worker: "Jo", input: { others: [o], agreed: { matters: "I want to cook more" } } });
-  assert.ok(lines.some((l) => l.label === "What someone else told us") && lines.some((l) => l.label === "What matters to you"));
+  assert.ok(!lines.some((l) => /someone else/i.test(l.label)) && lines.some((l) => l.label === "What matters to you"));
   const r = dee([note("a", "2026-12-08", { others: [o], agreed: { matters: "I want to cook more", helped: "" }, rms: { details: n.rmsDetails } })]);
   assert.ok(!JSON.stringify(residentSummary(r, r.notes[0])).includes("thin"), "not on the tenant's own copy");
   assert.ok(carryAsks({ date: "2026-12-08", others: [{ role: "carer", who: "Al", words: "She said she wants to kill herself" }] }, { first: "Dee", worker: "Jo" }).some((x) => x.prompt === "check"));

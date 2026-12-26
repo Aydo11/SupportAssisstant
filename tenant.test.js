@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { mkdtempSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkPlan, checkPrefs, cardOp, forStaff, replyOp, waiting, demoCards, isDate, LIMITS } from "./tenant.js";
+import { checkPlan, checkPrefs, cardOp, forStaff, replyOp, promiseNews, waiting, demoCards, isDate, LIMITS } from "./tenant.js";
 import { ROUTE_ROLES, seer, scopeOf } from "./access.js";
 import { whoOf } from "./auth.js";
 
@@ -265,4 +265,14 @@ test("another website can't sign a browser in or send anything", async () => {
 test("a tenant signing in clears the staff copy from the phone first, and is stopped while a worker's notes are not sent", () => {
   const src = readFileSync(new URL("./public/myplace/signin.js", import.meta.url), "utf8");
   assert.ok(src.indexOf("await staffUnsent()") < src.indexOf('send("/api/login"') && src.indexOf('send("/api/login"') < src.indexOf("await clearStaff()") && src.indexOf("await clearStaff()") < src.indexOf("await enter()", src.indexOf("await clearStaff()")));
+});
+test("a promise on a card, answered in a signed visit, shows on the tenant's card in set words only", () => {
+  const card = () => [{ id: "c1", want: "Cook tea", shared: { at, words: { want: "Cook tea" } }, followups: [], worker: [{ by: "Jo", at, kind: "accept", text: "Ask the house", due: "2026-12-12" }] }], me = { by: "Jo", at };
+  const f = (more) => [{ text: "Ask the house", card: "c1", cameOf: "PRIVATE", words: "PRIVATE", reason: "", ...more }];
+  let c = card(); assert.equal(promiseNews(c, f({ status: "done" }), me), 1); assert.equal(c[0].worker.at(-1).text, "This is done."); assert.equal(waiting(c[0], "2026-12-20"), null);
+  c = card(); promiseNews(c, f({ status: "open", due: "2026-12-20", reason: "The house meeting moved" }), me);
+  assert.deepEqual(c[0].worker.slice(1).map((x) => [x.kind, x.text, x.due]), [["update", "This is not done yet. The house meeting moved", ""], ["accept", "Ask the house", "2026-12-20"]]); assert.equal(waiting(c[0], "2026-12-15"), null);
+  assert.ok(!JSON.stringify(c).includes("PRIVATE"));
+  c = card(); assert.equal(promiseNews(c, [...f({ status: "open" }), { text: "Other", card: "c1", status: "done" }, { text: "Ask the house", card: "c9", status: "done" }], me), 0);
+  c = card(); c[0].shared = null; assert.equal(promiseNews(c, f({ status: "done" }), me), 0); // they stopped sharing
 });

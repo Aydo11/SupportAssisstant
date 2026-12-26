@@ -111,6 +111,22 @@ export function replyOp(cards, b, { by, at, today }) {
   if (c.worker.length >= LIMITS.replies) bad("This card has all the replies it can hold. Ask them to start a new card.");
   c.worker.push({ by, at, kind, text, due });
 }
+// A promise made on a card, answered in a signed visit: the tenant sees what happened on their card. Only set words, the promise itself
+// and the reason the worker was told they can hear. Nothing else from the note.
+export function promiseNews(cards, followUps, { by, at }) {
+  let told = 0;
+  for (const f of followUps ?? []) {
+    const c = f.card && cards.find((x) => x.id === f.card && x.shared), p = c?.worker.filter((x) => x.kind !== "suggest").at(-1);
+    if (!p?.due || p.text !== f.text) continue;
+    const say = (kind, text, due = "") => c.worker.push({ by, at, kind, text: text.slice(0, LIMITS.words ?? 400), due }), why = f.reason ? ` ${f.reason}` : "";
+    if (f.status === "done") say("update", "This is done.");
+    else if (f.status === "dropped") say("update", `This is not needed now.${why}`);
+    else if (f.due) { say("update", `This is not done yet.${why}`); say("accept", p.text, f.due); }
+    else continue;
+    told++;
+  }
+  return told;
+}
 // Why a shared card needs its worker: "late" (a promised day has gone by with no word since), "new" (shared since the last reply), or null.
 export function waiting(c, today) {
   if (!c.shared) return null;

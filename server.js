@@ -74,7 +74,7 @@ import { migrate, occupancy, checkRoom, propertyFrom, archive, unarchive, roomOf
 import { raiseRequest, requestEvent, requestsFor, requestList, tenantState, batchEvent, batchState, batchFigures, fileGaps, BATCH_WORD, WANTS } from "./public/requests.js";
 import { linesOf, matchLines } from "./councillist.js";
 import { zipStream } from "./packzip.js";
-import { checkPlan, checkPrefs, cardOp, forStaff, replyOp, waiting, demoCards } from "./tenant.js";
+import { checkPlan, checkPrefs, cardOp, forStaff, replyOp, promiseNews, waiting, demoCards } from "./tenant.js";
 import { seriousIn } from "./public/advice.js";
 import { cell } from "./public/exportlog.js";
 import { wholeFile, wholeCsv, wholePdfBlocks, coveredTo } from "./public/wholefile.js";
@@ -2338,6 +2338,7 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     }
     const crmSummary = withSteps(s.draft.note.crmSummary, nextSteps); // steps accepted after the draft was written
     keepSessionSheets((s.materials ??= []), s.prep?.guide?.material, s.proofs, { by: b.signedBy, at: new Date().toISOString(), noteId }); // the Materials tab keeps today's sheets
+    if (promiseNews(cardsOf(r.id), s.notes.at(-1).followUps, { by: me.name, at: new Date().toISOString() })) mark(myKey(r.id));
     s.draft = s.prep = s.session = s.typing = null;
     if (nextVisit) bookVisit(r, nextVisit, me); // booked while signing
     save();
