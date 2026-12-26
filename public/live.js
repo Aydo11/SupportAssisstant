@@ -4,7 +4,7 @@ import { TOPICS, topicOf } from "./guide.js";
 import { MAX_NEXT, canWriteNote, dayWords, addDays, typedWords } from "./timeline.js";
 import { strengthsQ, FELT, bareQuote } from "./voice.js";
 import { worryLines } from "./aicore.js";
-import { answered, cleanOthers, otherLine, OTHERS_HEAD } from "./sidebyside.js";
+import { answered, cleanOthers, sideWords, otherLine, OTHERS_HEAD } from "./sidebyside.js";
 import { hasGap, withoutGaps } from "./phrases.js"; // words tapped with a gap still in them are not a fact yet
 
 // The steps to follow: the Session guide's, or (no guide yet) from Get ready's focus, so the screen still works.
@@ -147,7 +147,7 @@ export function carryAsks(i = {}, { first = "They", worker = "", nextSession = "
     const title = String(l).match(UNFINISHED)?.[1]?.replace(/^one small step:\s*/i, "").trim().replace(/^./, (c) => c.toUpperCase());
     if (title && !words(title).some((w) => planned.has(w)) && !steps.some((x) => String(x.text ?? "").toLowerCase().includes(title.toLowerCase()))) out.push({ prompt: "unfinished", basis: title, text: `Try again: ${title}`, who: worker ? `${first} and ${worker}` : first, due: nextSession });
   }
-  const typed = [...typedWords(i), ...cleanOthers(i.others).map((o) => o.words)], worry = i.safeguarding === "concern" ? String(i.safeguardingNote ?? "").trim() || "a concern was raised today" : worryLines(typed)[0], meds = typed.join("\n").split(/(?<=[.!?])\s+|\n+/).find((x) => NEW_MEDS.test(x));
+  const typed = [...typedWords(i), ...sideWords(i)], worry = i.safeguarding === "concern" ? String(i.safeguardingNote ?? "").trim() || "a concern was raised today" : worryLines(typed)[0], meds = typed.join("\n").split(/(?<=[.!?])\s+|\n+/).find((x) => NEW_MEDS.test(x));
   const soon = i.date && steps.some((x) => x.due && x.due <= addDays(i.date, 3) && me && String(x.who ?? "").toLowerCase().includes(me));
   const asks = out.slice(0, 2);
   if (i.date && (worry || meds) && !soon) asks.push({ prompt: "check", basis: worry || meds, why: worry && meds ? "A worry and new medicine today" : worry ? "There was a worry today" : "New medicine today", text: `Ring or visit ${first} to see how they are${meds ? ", and ask how the new medicine is going" : ""}`, who: worker, due: addDays(i.date, 2) });

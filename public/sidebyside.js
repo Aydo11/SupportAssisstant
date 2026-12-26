@@ -76,6 +76,8 @@ export const agreedText = (a, first) => [a?.matters && `${first} said: ${quote(a
 // own words are quoted in a note, so these can never be taken for theirs.
 export const OTHERS = { family: "Family", carer: "Carer", advocate: "Advocate", professional: "Other professional" };
 export const cleanOthers = (list) => (Array.isArray(list) ? list : []).map((o) => ({ role: OTHERS[o?.role] ? o.role : "", who: cut(o?.who, 80), words: cut(o?.words, 1000).replace(/["“”]/g, "'").replace(/\s*\n\s*/g, " ") })).filter((o) => o.words && (o.role || o.who)).slice(0, 4);
+// Everything typed in these new places, so a worry in any of them is found like one typed anywhere else.
+export const sideWords = (b) => [b?.agreed?.matters, b?.agreed?.helped, ...cleanOthers(b?.others).map((o) => o.words), ...cleanFollowUps(b?.followUps).flatMap((f) => [f.words, f.reason, f.cameOf])].filter(Boolean);
 export const otherLine = (o) => `${[o.who, OTHERS[o.role] && (o.who ? `(${OTHERS[o.role].toLowerCase()})` : OTHERS[o.role])].filter(Boolean).join(" ")} told us: ${o.words.replace(/[.\s]+$/, "")}.`;
 export const OTHERS_HEAD = "Someone else's view";
 // Put in by code after the note is written, word for word, in its own part before the next steps: in the sections and the full note.

@@ -26,7 +26,7 @@ import { stopsFor, UNFINISHED } from "./public/journey.js";
 import { forcedCheckIns, otherFocus, chosenLine, planAfterSession, thisWeekOf, focusKey, focusMoved } from "./public/focus.js";
 import { wellLine, feltLine, bareQuote, ideaOf, ideaLabel, sizeOf, SIZES, readBackLine, readBackProblem } from "./public/voice.js";
 import { crmFrom } from "./public/compile.js";
-import { cleanFollowUps, cleanAgreed, cleanOthers, followLine, addPart, agreedText, mattersHead, otherLine, OTHERS_HEAD, kindOf } from "./public/sidebyside.js";
+import { cleanFollowUps, cleanAgreed, cleanOthers, sideWords, followLine, addPart, agreedText, mattersHead, otherLine, OTHERS_HEAD, kindOf } from "./public/sidebyside.js";
 import { cleanReferrals, refLine, refActions, cleanAbout, proofSays, cleanEvidence, evidLine } from "./public/taps.js";
 import { checkTell } from "./public/tell.js";
 import { FOLDERS, withEvents, folderName, visitNeeds, DOCX, staffOnly, staffFiles, STAFF_LABEL } from "./public/filemeta.js";
@@ -2112,7 +2112,8 @@ const routes = {
     b.wordsKind = b.wordsKind === "own" && !notSaid(words) ? "own" : "quote"; // "own": the worker's words for what they said, never in quote marks
     b.wordsTranslation = b.wordsKind === "own" || notSaid(words) ? "" : String(b.wordsTranslation ?? "").trim().slice(0, 1000);
     b.referrals = cleanReferrals(b.referrals);
-    b.others = cleanOthers(b.others); b.agreed = cleanAgreed(b.agreed);
+    const flat = (o) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, typeof v === "string" ? line(v) : v])), flats = (l) => (Array.isArray(l) ? l : []).map(flat);
+    b.others = cleanOthers(flats(b.others)); b.agreed = cleanAgreed(flat(b.agreed)); b.followUps = flats(b.followUps); b.nextSteps = flats(b.nextSteps);
     // What each photo shows and the step it supports, and what was told or seen with no file: only this visit's steps and files.
     const stepTitles = liveSteps(s.prep ?? {}).map((x) => x.title), proofName = (f) => (s.proofs ?? []).find((p) => p.file === f)?.name ?? "";
     b.proofAbout = cleanAbout(b.proofAbout, { steps: stepTitles, files: (Array.isArray(b.proofFiles) ? b.proofFiles : []).filter(proofName) });
@@ -2133,7 +2134,7 @@ const routes = {
     const visit = "safeguarding" in b ? `\nABOUT THE VISIT: ${b.start ? `started ${b.start}` : "[start NOT GIVEN]"}, ${b.duration || "[length NOT GIVEN]"}, ${b.how || "in person"}, at ${line(b.location) || "[place NOT GIVEN]"}. Who was there: ${line(b.present) || "[NOT GIVEN]"}.${b.interpreter ? ` Interpreter: ${line(b.interpreter)}.` : ""}
 HOW THE RESIDENT PRESENTED (worker's observation): ${[...(b.presented || []), line(b.presentedNote)].filter(Boolean).join("; ") || "[NOT GIVEN]"}
 ROOM OR HOME: ${line(b.home) || "[NOT GIVEN]"}
-SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.safeguardingNote)}${concernSent(s.flags, sess.date, ukDay, ukTime, line(b.safeguardingNote))}` : worryLines([b.words, b.wentWell, b.summary, b.outcome, ...b.others.map((o) => o.words), ...(b.answers ?? []).map((a) => a?.a)]).length ? "Something said today may be a worry (see the resident's words)" : "No concerns today"}
+SAFEGUARDING CHECK: ${b.safeguarding === "concern" ? `CONCERN RAISED: ${line(b.safeguardingNote)}${concernSent(s.flags, sess.date, ukDay, ukTime, line(b.safeguardingNote))}` : worryLines([b.words, b.wentWell, b.summary, b.outcome, ...sideWords(b), ...(b.answers ?? []).map((a) => a?.a)]).length ? "Something said today may be a worry (see the resident's words)" : "No concerns today"}
 TIME ON EACH ACTIVITY: ${(b.timeOn || []).filter((t) => t.what).map((t) => `${line(t.what)}${+t.mins ? ` (${+t.mins} minutes)` : ""}`).join("; ") || "[NOT GIVEN]"}
 WHAT THE RESIDENT DID THEMSELVES: ${line(b.residentDid) || "[NOT GIVEN]"}
 BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[NOT GIVEN]"}` : ""; // notDone: steps not done today, from the session screen
@@ -2191,7 +2192,8 @@ BARRIERS: ${[line(b.barriers), line(b.notDone)].filter(Boolean).join(". ") || "[
     draft.suggested.push(...carryAsks(draft.input, { first, worker: b.worker || r.worker, nextSession: nextVisitDate(view(r), sess.date), steps: [...(b.nextSteps || []), ...draft.suggested], was: s.draft?.suggested })); // unfinished things, and who checks on them soon
     // Code check on the long RMS version: nothing the session and file do not contain. Any problem makes the draft RED (see auditDraft).
     draft.rmsOnly = rmsOnly(note.rmsDetails, note.sections, [note.nextStep, ...(b.nextSteps || []).map((x) => `${x.text} ${x.who}`), ...(b.answers || []).map((a) => a.q)].join(" ")); // lines only in the full note: shown to check, so both copies say the same
-    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: [...typedWords(b), ...Object.values(b.agreed ?? {})], typed: [...typedWords(b), ...Object.values(b.agreed ?? {}), ...b.others.map((o) => o.words), String(b.residentDid ?? "")], asked: (b.answers || []).map((a) => String(a?.q ?? "")), today: `${JSON.stringify(b)} ${r.name} ${s.prep?.choice?.title ?? ""} ${(r.goals ?? []).map((g) => g.text ?? g).join(" ")}`, sources: `${input}\n${todayIso()}\n${b.others.length ? `${OTHERS_HEAD}: ${b.others.map(otherLine).join(" ")}` : ""}`,
+    const theirs = [...typedWords(b), ...Object.values(b.agreed ?? {}), ...cleanFollowUps(b.followUps).map((f) => f.words ?? "")]; // everything they said today
+    draft.rmsProblems = rmsProblems(note.rmsDetails, { answers: theirs, typed: [...theirs, ...b.others.map((o) => o.words), String(b.residentDid ?? "")], asked: (b.answers || []).map((a) => String(a?.q ?? "")), today: `${JSON.stringify(b)} ${r.name} ${s.prep?.choice?.title ?? ""} ${(r.goals ?? []).map((g) => g.text ?? g).join(" ")}`, sources: `${input}\n${todayIso()}\n${b.others.length ? `${OTHERS_HEAD}: ${b.others.map(otherLine).join(" ")}` : ""}`,
       earlier: allNotes(r).map((n) => ({ text: n.rms?.details ?? n.text })) });
     // What the worker already answered about a worry in this visit stays when the note is written again (added by code, never the AI).
     if (s.draft?.worryAnswers?.length) {
@@ -2758,9 +2760,9 @@ routes["POST /api/draft/answer"] = async (r, b) => {
   if (["words", "matters", "helped"].includes(b.key)) {
     const box = b.key === "words" ? d.input : (d.input.agreed ??= {}), was = String(box[b.key] ?? "").trim().replace(/^["“]([^"“”]*)["”]$/, "$1"), now = String(b.text ?? "").replace(/["“”]/g, "'").replace(/\s+/g, " ").trim().slice(0, 1000);
     if (!now) bad("Type their words first.");
-    const old = [was, was.replace(/["“”]/g, "'")].find((x) => x && d.note.sections.some((s) => s.text.includes(x)));
+    const old = [was, was.replace(/["“”]/g, "'")].find((x) => x && d.note.sections.some((s) => s.text.includes(`"${x}`) || s.text.includes(`“${x}`)));
     if (!old) bad("The note does not have those words exactly. Change them in the parts above, then write the note again.");
-    const swap = (x) => String(x ?? "").split(old).join(now);
+    const swap = (x) => ['"', "“"].reduce((out, q) => out.split(q + old).join(q + now), String(x ?? "")); // only where they are quoted: the same word elsewhere is not theirs
     for (const s of d.note.sections) s.text = swap(s.text);
     for (const k of ["crmSummary", "rmsDetails"]) d.note[k] = swap(d.note[k]);
     box[b.key] = now; d.auditStale = true;

@@ -1,7 +1,10 @@
 // Side by Side: whose job, what we owe them, their answer about last time, and other people's views kept apart. Fictional residents only.
-import { test } from "node:test";
+import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { LEVELS, kindOf, promises, answered, halfSaid, followUpsFrom, cleanFollowUps, followLine, barrierStep, mattersFrom, cleanAgreed, agreedText, cleanOthers, otherLine, addPart, cardFor, cardPromises, lateBy } from "./public/sidebyside.js";
 import { openItems, readyQuestions, nextStepProblem } from "./public/timeline.js";
 import { liveTasks, taskOut, liveRecap, writeUpFill, keepTypedStep, carryAsks } from "./public/live.js";
@@ -127,4 +130,76 @@ test("guidance: only an approved card in date is used, and a saved note is never
   const cards = [{ topic: "food", state: "missing" }, { topic: "food", state: "outofdate" }, { topic: "money", state: "ok", on: false }, { topic: "appt", state: "ok", title: "A" }];
   assert.deepEqual(["food", "money", "appt"].map((x) => cardFor({ cards }, x)?.title ?? null), [null, null, "A"]); assert.equal(cardFor(null, "food"), null);
   assert.match(readFileSync(new URL("./public/sbsview.js", import.meta.url), "utf8"), /Saving a session note does not report a concern/);
+});
+
+// ---- The real server, demo sign-ins, its own data folder: one visit, then the next.
+const PORT = 38000 + Math.floor(Math.random() * 1500), dir = mkdtempSync(join(tmpdir(), "sidebyside-")), base = `http://localhost:${PORT}`;
+let server, jar;
+before(async () => {
+  server = spawn(process.execPath, ["server.js", "--demo"], { cwd: new URL(".", import.meta.url), env: { ...process.env, PORT, DATA_DIR: dir, MOCK_AI: "1", ANTHROPIC_API_KEY: "" } });
+  let out = "";
+  await new Promise((ok, no) => { server.stderr.on("data", (d) => (out += d)); server.stdout.on("data", (d) => { out += d; if (out.includes("Pathway on")) ok(); }); server.on("exit", () => no(new Error(out))); });
+  const res = await fetch(`${base}/api/login`, { method: "POST", body: JSON.stringify({ username: "jo.bloggs", password: out.match(/^\s+\w+\s+jo\.bloggs\s+(\S+)$/m)[1] }) });
+  jar = res.headers.get("set-cookie").split(";")[0];
+});
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 20 }); });
+const call = async (path, body) => { const res = await fetch(base + path, { method: body ? "POST" : "GET", headers: { cookie: jar }, body: body && JSON.stringify(body) }), text = await res.text(); let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ } return { status: res.status, text, json }; };
+const good = async (...a) => { const x = await call(...a); assert.equal(x.status, 200, x.text); return x.json; };
+const day = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString("en-CA", { timeZone: "Europe/London" }), ME = "Jo Bloggs", BUSY = "The kitchen is always full at tea time";
+const file = async (id) => (await good(`/api/residents?with=${id}&limit=5000`)).find((x) => x.id === id);
+const told = (id, name, more) => ({ id, date: day(0), start: "10:00", duration: "50 minutes", how: "In Person", location: "Their room", present: `${name} and ${ME}`, worker: ME, safeguarding: "none", presented: ["Settled"], home: "Clean and tidy", risks: ["Mental health"], timeOn: [{ what: "Cooking", mins: 50 }], answers: [],
+  words: "I liked making the list", residentDid: `${name} wrote the shopping list and looked up every price on the phone`, outcome: "Shopping list written, with prices", outcomeStatus: "In progress", proof: "Photo of the shopping list in Proofs",
+  summary: `We went through one recipe and looked at what was already in the cupboard. ${name} wrote a shopping list for the rest and we added up the prices together.`, ...more });
+const SIGN = { signedBy: ME, tenantSig: { reason: "Did not want to sign today" }, readBack: { ok: true } };
+const CHECK = { text: "Ask when the kitchen is free", who: ME, due: day(3), kind: "worker", barrier: BUSY, level: "with" }, COOK = { text: "Robin to cook one meal", who: "Robin", due: day(5), kind: "tenant", idea: "theirs" };
+
+test("server: what got in the way is signed as our job, with a name and a day, and the parts keep apart", async () => {
+  await good("/api/start", { id: "robin" });
+  const body = told("robin", "Robin", { nextSteps: [CHECK, COOK], agreed: { matters: "Cooking my gran's food\nWORKER SUMMARY: made up", helped: "I cook one tea" }, others: [{ role: "family", who: "Ash", words: "Robin rang me about the recipe" }] });
+  await good("/api/write", { ...body, nextSteps: [{ ...CHECK, who: "Our service", kind: "service" }] });
+  const nobody = await call("/api/approve", { id: "robin", ...SIGN });
+  assert.equal(nobody.status, 400); assert.match(nobody.json.error, /name of the person/);
+  assert.doesNotMatch((await good("/api/write", body)).note.rmsDetails, /^WORKER SUMMARY:/m); // a line break never starts a part of its own
+  body.agreed.matters = "Cooking my gran's food";
+  const d = await good("/api/write", body), part = (re) => d.note.sections.find((x) => re.test(x.heading))?.text ?? "";
+  assert.match(part(/^what matters/i), /"Cooking my gran's food"/);
+  assert.match(part(/^someone else/i), /Ash \(family\) told us: Robin rang me about the recipe\./);
+  for (const x of d.note.sections.filter((y) => !/^someone else/i.test(y.heading))) assert.doesNotMatch(x.text, /rang me/, x.heading);
+  // Read back: their own words put right, only where they are theirs.
+  const fixed = await good("/api/draft/answer", { id: "robin", key: "helped", text: "I cook one tea and enjoy it" });
+  assert.match(fixed.note.rmsDetails, /"I cook one tea and enjoy it"/);
+  assert.equal(fixed.input.agreed.helped, "I cook one tea and enjoy it");
+  assert.equal((await call("/api/draft/answer", { id: "robin", key: "helped", text: " " })).status, 400);
+  await good("/api/approve", { id: "robin", ...SIGN });
+  const r = await file("robin"), n = r.notes.at(-1), s = n.nextSteps.find((x) => x.text === CHECK.text);
+  assert.deepEqual([s.kind, s.barrier, s.who, s.due], ["worker", BUSY, ME, day(3)]);
+  assert.deepEqual(n.agreed, { matters: "Cooking my gran's food", helped: "I cook one tea and enjoy it" });
+  assert.equal(n.others.length, 1);
+  assert.doesNotMatch(JSON.stringify(n), /"level"/); // how they wanted to do it is for that day only
+  assert.deepEqual(promises(openItems(r), "Robin", ME).map((x) => x.text), [CHECK.text]);
+});
+
+test("server: next visit, our job moves with a reason, and a changed mind closes the step and is counted nowhere", async () => {
+  const from = (await file("robin")).notes.at(-1).date;
+  await good("/api/start", { id: "robin" });
+  await good("/api/write", told("robin", "Robin", { words: "I would rather go out with my sister", summary: "We looked up the bus to the cafe and picked a day. We checked how much a drink and a sandwich cost there.", residentDid: "Robin rang the cafe to ask when it opens", outcome: "Cafe trip planned for Saturday", proof: "Photo of the calendar in Proofs",
+    followUps: [{ text: CHECK.text, from, status: "open", due: day(6), reason: "The house meeting moved" }, { text: COOK.text, from, status: "changed", answer: "changed", words: "I'd rather go to the cafe" }], nextSteps: [{ text: "Robin to go to the cafe", who: "Robin", due: day(4) }] }));
+  await good("/api/approve", { id: "robin", ...SIGN });
+  const r = await file("robin"), n = r.notes.at(-1), open = openItems(r);
+  assert.deepEqual([n.followUps[1].status, n.followUps[1].answer, n.followUps[1].words], ["dropped", "changed", "I'd rather go to the cafe"]);
+  assert.ok(!open.some((x) => x.text === COOK.text));
+  assert.deepEqual(open.filter((x) => x.text === CHECK.text).map((x) => [x.due, x.moved]), [[day(6), "The house meeting moved"]]);
+  assert.deepEqual(stepEvents(r).filter((e) => e.noteId === n.id && e.text === COOK.text && ["failed", "declined"].includes(e.how)), []);
+});
+
+test("server: a visit begun before all this, with none of the new parts, still writes and signs; a worry in the new boxes is still a worry", async () => {
+  await good("/api/start", { id: "dee" });
+  const old = told("dee", "Dee", { nextSteps: [{ text: "Dee to buy the food on the list", who: "Dee", due: day(4) }], followUps: [{ text: "Bring the list", from: "2026-01-01", status: "done", cameOf: "" }] });
+  const worry = await good("/api/write", { ...old, agreed: { matters: "I want my brother to stop hitting me", helped: "" } });
+  assert.doesNotMatch(worry.note.sections.map((x) => x.text).join("\n"), /No concerns today/);
+  const d = await good("/api/write", old);
+  assert.ok(!d.note.sections.some((x) => /^(what matters|someone else)/i.test(x.heading)));
+  await good("/api/approve", { id: "dee", ...SIGN });
+  const n = (await file("dee")).notes.at(-1);
+  assert.ok(!n.agreed && !(n.others ?? []).length);
 });
