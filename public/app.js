@@ -272,15 +272,16 @@ async function addResident(query = "") {
   };
   propSel.onchange = rooms;
   rooms();
+  let sameName = false; // true once they were told of someone with this name and press Add again
   form.onsubmit = async (e) => {
     e.preventDefault();
     app.querySelector(".alert.error")?.remove();
     const missing = [...form.querySelectorAll("[required]")].find((x) => !x.value.trim());
     if (missing) return missing.focus(), form.insertAdjacentHTML("beforebegin", `<div class="alert error" role="alert">Fill in "${esc(missing.labels[0].textContent)}".</div>`);
     try {
-      const { id } = await api("/api/residents", Object.fromEntries(new FormData(form)));
+      const { id } = await api("/api/residents", { ...Object.fromEntries(new FormData(form)), sameName });
       location.hash = `#/residents/${id}`;
-    } catch (err) { form.insertAdjacentHTML("beforebegin", `<div class="alert error" role="alert">${esc(err.message)}</div>`); window.scrollTo(0, 0); }
+    } catch (err) { sameName = err.status === 409; form.insertAdjacentHTML("beforebegin", `<div class="alert error" role="alert">${esc(err.message)}</div>`); window.scrollTo(0, 0); }
   };
 }
 
@@ -2504,6 +2505,9 @@ async function signPart(id) {
 const audit = (id) => auditPage(id, { app, api, load, find, esc, nice, back, busy, fail, everyone });
 
 // ---------- Dashboard ----------
+// Nobody on file yet: what to set up, in the order that works (a resident needs a home and a key worker).
+const firstSteps = (role) => `<h3>Start here</h3><ol class="first-steps"><li>${properties.length ? "✓ " : ""}<a href="#/property/new">Add a property</a>${role === "admin" ? `, or <a href="#/import/properties">import a list</a>` : ""}</li>
+  <li>${role === "admin" ? `<a href="#/staff">Add your staff</a>` : "Staff (an admin adds these)"}, managers first</li><li><a href="#/add">Add a resident</a>, or <a href="#/import/residents">import a list</a></li></ol>`;
 async function dashboard() {
   const d = await api("/api/dashboard");
   await loadProps();
@@ -2536,7 +2540,7 @@ async function dashboard() {
       <a class="btn ${noKw ? "" : "ghost "}ov-open" href="${g[0].href}"${noKw ? "" : ` aria-label="Open ${esc(r.name)}"`}>${noKw ? "Choose a key worker" : "Open"}</a></li>`; };
   const needs = lead ? `<section class="card needs-now" aria-labelledby="nn-h"><div class="row between"><h2 id="nn-h">Needs you now</h2>${items.length ? `<span class="pill soft td-st">${people(groups.length)} · ${things(items.length)}</span>` : ""}</div>
     <div class="muted">Grouped by person, most urgent first. Up to ${NEEDS_EACH} things each.</div>
-    ${groups.length ? `<ul class="ov-people">${groups.slice(0, NEEDS_PEOPLE).map(person).join("")}</ul>` : `<div class="banner GREEN">No one needs attention. Nice work ✓</div>`}
+    ${groups.length ? `<ul class="ov-people">${groups.slice(0, NEEDS_PEOPLE).map(person).join("")}</ul>` : !residents.length && !d.residents ? firstSteps(role) : `<div class="banner GREEN">No one needs attention. Nice work ✓</div>`}
     ${hidden.length ? `<button type="button" class="btn quiet ov-more" data-open-fold="dash-oversight">Show ${people(hidden.length).replace(/ (person|people)$/, " more $1")} (${things(hidden.flat().length)})</button>` : ""}</section>` : "";
   // Your team: each worker, how many people they support and how those people are doing (words, and a dot per person).
   // This week: the weekly report's own figures for the week so far (the server works them out; none if offline).

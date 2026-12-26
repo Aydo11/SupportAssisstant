@@ -147,11 +147,11 @@ export function intakePage(app, { api, esc, icon, toast, user, loadProps, occ, r
       const f = st.form;
       e.target.disabled = true;
       try {
-        ({ id: st.id } = await api("/api/intake/save", { token: st.res?.token, guided: st.guided ?? undefined, propertyId: st.prop, room: st.room, name: f.name, age: +f.age, moveIn: f.moveIn, worker: f.worker, licenceSigned: f.licenceSigned,
+        ({ id: st.id } = await api("/api/intake/save", { sameName: st.sameName, token: st.res?.token, guided: st.guided ?? undefined, propertyId: st.prop, room: st.room, name: f.name, age: +f.age, moveIn: f.moveIn, worker: f.worker, licenceSigned: f.licenceSigned,
           summary: f.summary, needs: f.needs, risks: f.risks.map((k) => ({ name: k.name, score: +k.score, original: k.original ?? "", plan: k.plan })), goals: f.goals }));
         toast("Saved");
         go(6);
-      } catch (err) { e.target.disabled = false; alertIn(app.querySelector(".ik-head").nextElementSibling ?? app, err.message); }
+      } catch (err) { st.sameName = err.status === 409; e.target.disabled = false; alertIn(app.querySelector(".ik-head").nextElementSibling ?? app, err.message); }
     };
     if (st.step === 6 && !st.built) {
       app.querySelectorAll(".seg button").forEach((b) => (b.onclick = () => { st.weeks = +b.dataset.n; app.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));

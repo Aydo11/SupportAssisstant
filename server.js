@@ -287,6 +287,11 @@ const OPEN_WHEN_ARCHIVED = new Set(["/api/unarchive", "/api/audit", "/api/ask", 
 for (const r of residents) if ((r.roadmap || r.plans) && !store[r.id]) Object.assign(state(r.id), { roadmap: r.roadmap ?? null, plans: r.plans ?? [] });
 // Adds a resident into a free room of a property. The room cap is checked on the server, whichever way the resident is added.
 // The key worker must be someone on the staff list who can hold a caseload. noneOk: imports, where an unknown name becomes "No key worker".
+// Added one at a time (the imports check for themselves): the same name is asked about once, so nobody ends up with two files.
+const askSameName = (b) => {
+  const key = (x) => String(x ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), was = !b.sameName && key(b.name) && residents.find((r) => key(r.name) === key(b.name));
+  if (was) throw Object.assign(new Error(`There is already a ${was.name} on file (${isArchived(was) ? "moved out" : was.room}). If this is a different person, save again.`), { status: 409 });
+};
 const createResident = (b, noneOk = false) => {
   const p = db.properties.find((x) => x.id === b.propertyId);
   if (!p) bad("Pick a property.");
@@ -1263,6 +1268,8 @@ const routes = {
   },
   "POST /api/staff": (_, b, __, who) => {
     if (who.role !== "admin") bad("Only an admin can change staff.");
+    const name = String(b.name ?? "").trim(), isAdmin = (s) => s.role === "admin" && !s.disabled && store._accounts.some((a) => a.name === s.name);
+    if (b.role !== "admin" && store._staff.some((s) => s.name === name && isAdmin(s)) && !store._staff.some((s) => s.name !== name && isAdmin(s))) bad(`${name} is the only admin. Make someone else an admin first, or nobody could manage staff and settings.`);
     const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
   "GET /api/ai-costs": () => ({ ...costSummary(store._aiCosts), demoAi: MOCK }),
@@ -1339,7 +1346,7 @@ const routes = {
   },
   "POST /api/archive": (r, b) => { archive(state(r.id), r, b, todayIso()); for (const k of Object.keys(store._provDrafts ?? {})) if (k.startsWith(`${r.id}|`)) delete store._provDrafts[k]; /* unfinished provider forms: the signed PDFs stay */ save(); return { ok: true }; },
   "POST /api/unarchive": (r, b) => { unarchive(state(r.id), r, propOf(r), current(), b); save(); return { ok: true }; },
-  "POST /api/residents": (_, b) => ({ id: createResident(b).id }),
+  "POST /api/residents": (_, b) => { askSameName(b); return { id: createResident(b).id }; },
   // Bulk import from a spreadsheet (sheetimport.js): read (match columns), check (nothing saved), run. The file comes with each step; nothing is kept.
   // Admins import anything; managers and auditors only residents, as they add residents one at a time too. OK rows go through the same
   // routes as adding one person, so every check still applies. Nothing is ever deleted.
@@ -1508,6 +1515,7 @@ const routes = {
       if (!String(k.name ?? "").trim()) bad("Each risk needs a name.");
       if (!Number.isInteger(Number(k.score)) || k.score === "" || k.score < 1 || k.score > 10) bad(`${k.name}: give a score from 1 to 10.`);
     }
+    askSameName(b);
     const r = createResident({ ...b, risks: risks.map((k) => `${String(k.name).trim()}: ${Number(k.score)}`).join("\n"), plan: goals.map((g) => g.text).join(" ").slice(0, 1000) });
     const date = todayIso(), files = g ? [] : fileForms(join(DATA, "uploads", r.id), intake.files, date);
     const planDate = intake?.read?.documents.find((d) => d.type === "risk")?.date || date, s = state(r.id);

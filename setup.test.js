@@ -115,6 +115,17 @@ test("a real install starts empty: no demo residents, properties or staff, only 
   assert.deepEqual(await res.json(), []);
   assert.deepEqual((await call(s, "/api/properties", null, cookie)).json, []);
   const staff = (await call(s, "/api/staff", null, cookie)).json.staff;
+  // The only admin can't take their own admin role away: nobody could get back in to Staff or Settings.
+  const down = await call(s, "/api/staff", { name: staff[0].name, role: "worker" }, cookie);
+  assert.equal(down.status, 400); assert.match(down.json.error, /is the only admin/);
+  // The same name is asked about once, so nobody ends up with two files by accident.
+  await call(s, "/api/staff", { name: "Wren Worker", role: "worker" }, cookie);
+  const home = await call(s, "/api/properties", { name: "Test House", line1: "1 Test Street", town: "Birmingham", postcode: "B1 1AA", rooms: 3 }, cookie);
+  assert.equal(home.status, 200, home.text);
+  const who = { propertyId: home.json.id, name: "Morgan Trialperson", age: 30, moveIn: "2026-01-05", worker: "Wren Worker" };
+  assert.equal((await call(s, "/api/residents", { ...who, room: "Room 1" }, cookie)).status, 200);
+  assert.equal((await call(s, "/api/residents", { ...who, name: "morgan  trialperson", room: "Room 2" }, cookie)).status, 409);
+  assert.equal((await call(s, "/api/residents", { ...who, room: "Room 2", sameName: true }, cookie)).status, 200);
   assert.deepEqual(staff.map((x) => [x.name, x.role]), [[ADMIN.name, "admin"]], "no one but the admin");
   await s.stop();
 });

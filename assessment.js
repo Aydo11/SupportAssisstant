@@ -12,7 +12,7 @@ export function checkForms(x, r, today) {
   const add = (level, text) => problems.push({ level, text });
 
   const onForm = words(x.personName);
-  if (!onForm.length) add("block", "No name found on the forms.");
+  if (!onForm.length) add(r ? "block" : "fix", `No name found on the forms.${r ? "" : " Check they are the right person's forms, then type the name."}`); // a new resident: the worker types it
   else if (r && !words(r.name).every((w) => onForm.includes(w))) add("block", `The forms are for "${x.personName}", not ${r.name}. Check you uploaded the right person's forms.`);
   // Every form must be for the same person.
   for (const d of x.documents) if (d.personName?.trim() && onForm.length && !sameName(d.personName, x.personName)) add("block", `The ${name(d)} is for "${d.personName}", but the other forms are for "${x.personName}". Remove or replace the wrong form.`);
