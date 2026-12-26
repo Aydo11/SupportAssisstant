@@ -197,6 +197,8 @@ test("server: file downloads are scoped, and opening someone else's file is logg
   assert.equal(fake.status, 400, "a file must be what its name says");
   const proof = await call("jo.bloggs", "/api/proofs", { id: "alex", by: "x", name: "letter.png", type: "image/png", data: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("made up")]).toString("base64") });
   assert.equal(proof.status, 200, proof.text);
+  const twice = await call("jo.bloggs", "/api/proofs", { id: "alex", by: "x", name: "letter.png", type: "image/png", data: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("made up")]).toString("base64") });
+  assert.equal(twice.json.file, proof.json.file, "the same photo sent twice is one proof");
   const url = `/api/proof-file?id=alex&file=${encodeURIComponent(proof.json.file)}`;
   assert.equal((await call("jo.bloggs", url)).status, 200);
   assert.equal((await call("sam.patel", url)).status, 200);

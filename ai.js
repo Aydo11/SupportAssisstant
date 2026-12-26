@@ -316,9 +316,11 @@ function mockSteps(ctx) {
 }
 // A concern raised in the app (POST /api/concern) on the session day: the one thing the note may say was done about it.
 // Nothing else is assumed (never "followed the safeguarding procedure"). flags: the resident's flags; date: YYYY-MM-DD.
-export const concernSent = (flags = [], date = "", ukDay = (t) => String(t).slice(0, 10), ukTime = (t) => String(t).slice(11, 16)) => {
+// note: what the write-up says about it. More than was sent: the line says so, so the note never claims the manager was told the rest.
+export const concernSent = (flags = [], date = "", ukDay = (t) => String(t).slice(0, 10), ukTime = (t) => String(t).slice(11, 16), note = "") => {
   const f = (flags ?? []).filter((x) => x.source === "concern" && ukDay(x.at) === date);
-  return f.length ? ` Sent to the manager in the app by ${f[0].by} at ${ukTime(f[0].at)}.` : "";
+  const flat = (t) => String(t ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), more = f.length && !flat(f.map((x) => x.text).join(" ")).includes(flat(note));
+  return f.length ? ` ${more ? "First sent" : "Sent"} to the manager in the app by ${f[0].by} at ${ukTime(f[0].at)}.${more ? " Some of what is written here was added after that." : ""}` : "";
 };
 // Plain sentences for the demo note: no list dashes, no internal labels.
 const noDot = (s) => String(s).trim().replace(/[.\s]+$/, "");
@@ -343,7 +345,7 @@ function mockRms(ctx) {
   const lc = (s) => (s.startsWith(name) ? s : s.charAt(0).toLowerCase() + s.slice(1)), dot = (s) => s.replace(/\s*$/, "").replace(/([^.!?"])$/, "$1.");
   const given = (x) => x && !/NOT GIVEN/.test(x) ? x : "";
   const v = visitLines(ctx), sum = ctx.match(/WORKER SUMMARY:\n([^\n]*)/)?.[1] ?? "", outcome = get("WHAT CAME OUT OF IT \\(worker\\)");
-  const answers = [...ctx.matchAll(/^Q\d+: (.*)\nRESIDENT ANSWER \(as typed\): (.+)$/gm)].filter((m) => m[2].trim()).map((m) => `We asked: ${m[1].replace(/["“”]/g, "").trim().replace(/([^?])$/, "$1?")} ${name}'s answer: ${dot(m[2].trim())}`); // the question unquoted: quotes are for the resident's words only
+  const answers = [...ctx.matchAll(/^Q\d+: (.*)\nRESIDENT ANSWER \(as typed\): (.+)$/gm)].filter((m) => m[2].trim()).map((m) => `We talked about: ${m[1].replace(/["“”]/g, "").trim().replace(/([^?])$/, "$1?")} ${name}'s answer: ${dot(m[2].trim())}`); // the question unquoted: quotes are for the resident's words only
   const extra = (get("WORKER'S ANSWERS TO EARLIER QUESTIONS \\(facts, in the worker's words\\)").split(" | ").filter(Boolean)).filter((x) => x.includes(" Answer: ")).map((x) => dot((x.split(" Answer: ")[1] ?? "").replace(/^./, (c) => c.toUpperCase())));
   const well = get("WHAT'S GOING WELL \\(resident's words, quote exactly\\)"), felt = get("HOW THE RESIDENT FELT IT WENT"), material = get("MATERIAL USED"), words = ctx.match(/RESIDENT'S OWN WORDS \(quote exactly\): "(.*)"$/m)?.[1] ?? "";
   const notGiven = ctx.match(/^RESIDENT'S OWN WORDS: none: (.*?) \(say so/m)?.[1] ?? "", stepsDone = get("STEP RESULTS \\(the worker's taps; each means only what it says\\)"); // said plainly: never a quote

@@ -196,6 +196,8 @@ test("a safeguarding concern is written as the worker recorded it: never 'follow
   const { concernSent } = await import("./ai.js");
   const flags = [{ source: "concern", by: "Jo Bloggs", at: "2026-12-13T23:48:00.000Z", text: "bruise on his arm" }, { source: "ai", at: "2026-12-13T10:00:00.000Z" }];
   assert.equal(concernSent(flags, "2026-12-13"), " Sent to the manager in the app by Jo Bloggs at 23:48.");
+  assert.equal(concernSent([{ ...flags.find((f) => f.source === "concern"), text: "Bruise on his arm" }], "2026-12-13", undefined, undefined, "Bruise on his arm."), " Sent to the manager in the app by Jo Bloggs at 23:48.");
+  assert.match(concernSent([{ ...flags.find((f) => f.source === "concern"), text: "Bruise on his arm" }], "2026-12-13", undefined, undefined, "Bruise on his arm. He is not eating."), /First sent .* at 23:48\. Some of what is written here was added after that\.$/);
   assert.equal(concernSent(flags, "2026-12-12"), ""); // another day's concern says nothing about this session
   const ctx = `RESIDENT: Robin Placeholder\nSESSION: 30 minutes, In person. Worker: Jo Bloggs.\nABOUT THE VISIT: started 10:00, 30 minutes, in person, at his room. Who was there: Robin.\nSAFEGUARDING CHECK: CONCERN RAISED: bruise on his arm, seemed scared of his mate.${concernSent(flags, "2026-12-13")}\nRESIDENT'S OWN WORDS (quote exactly): "ok"\nPROOF SAVED: none`;
   const note = await ask("WRITE", ctx);

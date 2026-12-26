@@ -73,6 +73,7 @@ const dayName = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB"
 // Said to them: "Alex to ring the GP" → "Ring the GP"; "a letter to Alex" → "a letter to you".
 export const toYou = (t, first) => { if (!first) return t; const n = reEsc(first);
   if (new RegExp(`^${n}\\s+(?!to\\b|will\\b|and\\b)`, "i").test(t)) return t; // "Robin pays the rent": as written, not "You pays"
+  if (/\b(?:he|she|him|his|her|hers|himself|herself)\b/i.test(t)) return t; // "Robin to ring his GP": as written, never "you" and "his" in one line
   const s = t.replace(new RegExp(`^${n}\\s+(?:to|will)\\s+`, "i"), "").replace(new RegExp(`\\b${n}'s\\b`, "gi"), "your").replace(new RegExp(`\\b${n}\\b`, "gi"), "you");
   return s.charAt(0).toUpperCase() + s.slice(1); };
 // lines: [{ label, text }]. input: the write-up's answers (residentDid). steps: the agreed next steps.

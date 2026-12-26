@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { askAbout, strengthsQ, STRENGTHS, feltLine, readBack, readBackLine, readBackProblem, ideaOf, ideaLabel } from "./public/voice.js";
+import { askAbout, strengthsQ, STRENGTHS, feltLine, toYou, readBack, readBackLine, readBackProblem, ideaOf, ideaLabel } from "./public/voice.js";
 import { readyQuestions } from "./public/timeline.js";
 import { liveSteps, writeUpFill } from "./public/live.js";
 import { scoreNote } from "./audit.js";
@@ -55,6 +55,7 @@ test("read-back is made from the note's sections, in plain lines; a change asked
   assert.equal(lines[0].text, "We read the gas letter together and rang the supplier.");
   assert.equal(lines[3].text, "Post the form. Who: you. By: Friday 18 December");
   assert.equal(lines[4].text, "Send your letter to the council. Who: me");
+  assert.equal(toYou("Casey to ask the bank his question", "Casey"), "Casey to ask the bank his question"); // never "you" and "his" together
   assert.equal(readBackLine("Casey", { ok: true }), "Read back to Casey: agreed");
   assert.equal(readBackLine("Casey", { change: "It was £6 not £5", fixed: true }), "Read back to Casey: asked to change: It was £6 not £5 (changed before signing)");
   assert.match(readBackProblem("Casey", { change: "It was £6" }), /Casey asked to change/);
