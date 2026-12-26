@@ -36,36 +36,37 @@ export function readResult(line) {
 }
 
 // Every step result in the signed notes, oldest first: { date, noteId, on: [risks and goals], text, how }.
-// how: alone | together | worker | done | failed | declined. Two sources, both signed: the session's step taps (stepResults)
-// and last time's next steps marked done or not done (followUps), with who from the step as agreed.
+// how: alone | together | worker | done | partly | failed | declined. Two sources, both signed: the session's step taps (stepResults,
+// tap: true) and last time's next steps marked done or not done (followUps), with who from the step as agreed. Only the second is
+// real life between visits, so only those count towards "done alone". "Partly" is its own result: never a success, never a failure.
 export function stepEvents(r) {
   const list = sessions(r).filter((s) => s.type !== "Missed").sort((a, b) => a.date.localeCompare(b.date)), out = [];
   for (const s of list) {
     const on = [...s.risks, ...s.goals];
-    for (const line of s.stepResults ?? []) { const x = readResult(line); if (x) out.push({ date: s.date, noteId: s.id, on, text: x.text, how: x.how }); }
+    for (const line of s.stepResults ?? []) { const x = readResult(line); if (x) out.push({ date: s.date, noteId: s.id, on, text: x.text, how: x.how, tap: true }); }
     for (const f of s.followUps ?? []) {
       const from = list.find((m) => m.date === f.from && m.nextSteps.some((x) => x.text === f.text)), step = from?.nextSteps.find((x) => x.text === f.text);
-      const how = f.status === "done" ? whoDid(step?.who, r.name) || "done" : ["no", "partly"].includes(f.status) ? "failed" : "";
+      const how = f.status === "done" ? whoDid(step?.who, r.name) || "done" : f.status === "partly" ? "partly" : ["no", "blocked"].includes(f.status) ? "failed" : ""; // "changed": they changed their mind, which is not a result
       if (how) out.push({ date: s.date, noteId: s.id, on: from ? [...from.risks, ...from.goals] : on, text: String(f.text ?? "").trim(), how });
     }
   }
   return out;
 }
 
-// Steps done in the last `weeks` weeks (to today), and in the same length of time before that.
+// Agreed next steps done in the last `weeks` weeks (to today), and in the same length of time before that.
 export function independence(events, today, weeks) {
   const from = back(today, weeks * 7), before = back(today, weeks * 14);
-  const tally = (a, b) => { const d = events.filter((e) => e.date > a && e.date <= b && DONE.has(e.how)); return { alone: d.filter((e) => e.how === "alone").length, done: d.length }; };
+  const tally = (a, b) => { const d = events.filter((e) => !e.tap && e.date > a && e.date <= b && DONE.has(e.how)); return { alone: d.filter((e) => e.how === "alone").length, done: d.length }; };
   const now = tally(from, today), prev = tally(before, from), share = (x) => (x.done >= MIN_STEPS ? x.alone / x.done : null);
   const a = share(now), b = share(prev);
   return { weeks, ...now, before: prev, enough: a != null, share: a, trend: a == null || b == null ? null : a > b ? "up" : a < b ? "down" : "same" };
 }
 // One plain sentence. Says so plainly when there is not enough yet.
 export function independenceLine(first, x) {
-  if (!x.enough) return `Not enough yet for the last ${x.weeks} weeks: ${x.done ? `only ${x.done} step done` : "no steps done"} in signed notes. It needs ${MIN_STEPS} or more.`;
+  if (!x.enough) return `Not enough yet for the last ${x.weeks} weeks: ${x.done ? `only ${x.done} agreed step${x.done === 1 ? "" : "s"} done` : "no agreed steps done"} in signed notes. It needs ${MIN_STEPS} or more.`;
   const was = `${x.before.alone} of ${x.before.done}`;
   const then = x.trend === "up" ? `, up from ${was}` : x.trend === "down" ? `, down from ${was}` : x.trend === "same" ? `, the same share as before (${was})` : ". Not enough before that to compare";
-  return `${first} did ${x.alone} of ${x.done} steps alone in the last ${x.weeks} weeks${then}.`;
+  return `${first} did ${x.alone} of ${x.done} agreed steps alone in the last ${x.weeks} weeks${then}.`;
 }
 
 // Each risk (with its score) and support plan goal: sessions on it, steps agreed and done and by whom, outcomes with their notes,
@@ -81,7 +82,7 @@ export function progress(r, today, events = stepEvents(r)) {
     return { ...it, sessions: on.length, last: on.at(-1)?.date ?? null,
       // agreed: next steps agreed in its sessions, plus session steps worked on there (any result but "not discussed")
       agreed: on.reduce((n, s) => n + s.nextSteps.length + (s.stepResults ?? []).filter(readResult).length, 0),
-      done, by: { alone: count("alone"), together: count("together"), worker: count("worker"), unknown: count("done") }, failed: count("failed"), declined: count("declined"),
+      done, by: { alone: count("alone"), together: count("together"), worker: count("worker"), unknown: count("done") }, failed: count("failed"), partly: count("partly"), declined: count("declined"),
       outcomes: on.filter((s) => s.outcome === "Outcome achieved").map((s) => ({ date: s.date, noteId: s.id, text: s.outcomeText || s.title })), scores };
   });
 }
@@ -93,7 +94,7 @@ export function goalStory(r, name, events = stepEvents(r)) {
   const visit = (s) => ({ date: s.date, noteId: s.id, text: s.title }), helped = ev.filter((e) => ["together", "worker"].includes(e.how));
   const last = new Map(ev.map((e) => [low(e.text), e])); // a step done alone once and not since is not something they now do alone
   const closed = new Set(actionState(r).filter((a) => a.status !== "open").map((a) => a.ref)); // done or dropped on the Actions tab
-  return { start: on[0] ? visit(on[0]) : null, support: (helped.length ? helped : on.map(visit)).toReversed(), alone: [...last.values()].filter((e) => e.how === "alone").toReversed(),
+  return { start: on[0] ? visit(on[0]) : null, support: (helped.length ? helped : on.map(visit)).toReversed(), alone: [...last.values()].filter((e) => e.how === "alone" && !e.tap).toReversed(), // a tap in a visit is not something they now do
     left: openItems(r).filter((x) => !x.attempt && !closed.has(stepRef(x)) && on.some((s) => (x.noteId ? s.id === x.noteId : s.date === x.from))) };
 }
 

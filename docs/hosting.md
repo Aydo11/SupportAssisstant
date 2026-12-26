@@ -125,7 +125,7 @@ Only the admin user can read this file. Never put the key anywhere else: not in 
 3. To find the demo sign-ins, type this on the server:
 
    ```bash
-   journalctl -u pathway | grep -A7 "Demo sign-ins" | tail -7
+   journalctl -u pathway | grep -A8 "Demo sign-ins" | tail -8
    ```
 
    There is one username and password for each role. They change every time Pathway restarts, unless that person set their own password.

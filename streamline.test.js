@@ -81,7 +81,6 @@ test("Things they now do alone: word for word from signed notes, theirs alone, e
     draft: { input: { residentDid: "Not signed yet" } },
   };
   assert.deepEqual(doneAlone(r), [
-    { text: "Made the call and gave their reference number.", date: "2026-11-08", noteId: "n2", kind: "did" },
     { text: "Sam to ring the GP", date: "2026-11-08", noteId: "n2", kind: "step" },
   ]);
   assert.deepEqual(doneAlone({ name: "Kit Demo", notes: [] }), []);

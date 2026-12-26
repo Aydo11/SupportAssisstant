@@ -79,7 +79,7 @@ test("goals: their own words exactly, done ones dated, and one result is never c
   assert.equal(of("Find a part-time job in a kitchen").own, "I want to be a chef one day");
   assert.equal(of("Learn to use my bank app").done, "2026-09-10");
   assert.deepEqual(of("Save a little money each month").marks, [false, false, false, false, false]); // the rent and the bank app are other goals' work
-  assert.deepEqual(of("Cook three meals a week for myself").alone, ["Cook a curry from the plan", "Write a shopping list"]);
+  assert.deepEqual(of("Cook three meals a week for myself").alone, []); // both were done in a visit: only a step done between visits counts as on their own
   assert.deepEqual(sum("morgan").goals, { done: 5, total: 11 });
 });
 

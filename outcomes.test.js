@@ -14,6 +14,18 @@ const note = (id, date, extra = {}) => ({ id, date, worker: "Jo Bloggs", contact
 const person = (notes, extra = {}) => ({ id: "t", name: "Kim Test", worker: "Jo Bloggs", moveIn: "2026-06-01", risks: [{ name: "Money and rent", score: 7 }, { name: "Isolation", score: 3 }], proofs: [], notes, ...extra });
 const said = (how, title = "Sort the letters") => stepResults([{ title }], { 0: { s: STEP_RESULTS[how][0], how } }, "Kim")[0];
 
+// Agreed steps that were then done between visits: the only thing counted as "alone". who: one name per step.
+const lived = (whos, texts = whos.map((_, i) => `Step ${i}`)) => [note("n0", "2026-11-24", { nextSteps: whos.map((who, i) => ({ text: texts[i], who })) }), note("n1", "2026-12-01", { followUps: texts.map((text) => ({ text, from: "2026-11-24", status: "done" })) })];
+
+test("real life counts, taps in a visit do not; partly is its own result and a changed mind is not one", () => {
+  const taps = person([note("n1", "2026-12-01", { stepResults: [said("alone", "Make a meal plan"), said("alone", "Play the budget game")] })]);
+  assert.deepEqual([independence(stepEvents(taps), today, 4).done, goalStory(taps, "Money and rent").alone.length], [0, 0]);
+  const f = (status) => stepEvents(person([note("n0", "2026-11-24", { nextSteps: [{ text: "Cook twice", who: "Kim" }] }), note("n1", "2026-12-01", { followUps: [{ text: "Cook twice", from: "2026-11-24", status }] })])).map((e) => e.how);
+  assert.deepEqual([f("done"), f("partly"), f("blocked"), f("changed"), f("dropped")], [["alone"], ["partly"], ["failed"], [], []]);
+  const m = progress(person([note("n0", "2026-11-24", { nextSteps: [{ text: "Cook twice", who: "Kim" }] }), note("n1", "2026-12-01", { followUps: [{ text: "Cook twice", from: "2026-11-24", status: "partly" }] })]), today)[0];
+  assert.deepEqual([m.done, m.failed, m.partly], [0, 0, 1]);
+});
+
 test("readResult reads every step result live.js writes, and who did it", () => {
   assert.deepEqual(readResult(said("alone")), { text: "Sort the letters", how: "alone" });
   assert.equal(readResult(said("together")).how, "together");
@@ -55,7 +67,7 @@ test("independence: share done alone in 4, 8 and 12 weeks against the same lengt
   ];
   const x4 = independence(ev, today, 4);
   assert.deepEqual([x4.alone, x4.done, x4.before.alone, x4.before.done, x4.trend], [3, 5, 1, 4, "up"]);
-  assert.equal(independenceLine("Kim", x4), "Kim did 3 of 5 steps alone in the last 4 weeks, up from 1 of 4.");
+  assert.equal(independenceLine("Kim", x4), "Kim did 3 of 5 agreed steps alone in the last 4 weeks, up from 1 of 4.");
   const x8 = independence(ev, today, 8);
   assert.deepEqual([x8.alone, x8.done, x8.before.done, x8.trend], [4, 9, 0, null]);
   assert.match(independenceLine("Kim", x8), /Not enough before that to compare/);
@@ -65,8 +77,8 @@ test("independence: share done alone in 4, 8 and 12 weeks against the same lengt
   assert.equal(MIN_STEPS, 2);
   assert.equal(thin.enough, false);
   assert.equal(thin.share, null);
-  assert.match(independenceLine("Kim", thin), /^Not enough yet for the last 4 weeks: only 1 step done/);
-  assert.match(independenceLine("Kim", independence([], today, 12)), /no steps done/);
+  assert.match(independenceLine("Kim", thin), /^Not enough yet for the last 4 weeks: only 1 agreed step done/);
+  assert.match(independenceLine("Kim", independence([], today, 12)), /no agreed steps done/);
   assert.equal(independence([{ date: "2026-12-01", how: "worker" }, { date: "2026-12-02", how: "alone" }, { date: "2026-11-01", how: "alone" }, { date: "2026-11-02", how: "worker" }], today, 4).trend, "same");
   assert.equal(independence([{ date: "2026-12-01", how: "worker" }, { date: "2026-12-02", how: "worker" }, { date: "2026-11-01", how: "alone" }, { date: "2026-11-02", how: "alone" }], today, 4).trend, "down");
 });
@@ -75,7 +87,7 @@ test("flags: quiet goal, staff always taking the step, a step failing 3+ times, 
   const steps = (d) => ({ nextSteps: [{ text: `Pay rent ${d}`, who: "Jo Bloggs" }] });
   const r = person([
     note("n1", "2026-11-01", steps(1)), note("n2", "2026-11-08", { ...steps(2), followUps: [{ text: "Pay rent 1", from: "2026-11-01", status: "done" }, { text: "Open a bank account", from: "2026-10-01", status: "no" }] }),
-    note("n3", "2026-11-15", { ...steps(3), followUps: [{ text: "Pay rent 2", from: "2026-11-08", status: "done" }, { text: "Open a bank account", from: "2026-10-01", status: "partly" }] }),
+    note("n3", "2026-11-15", { ...steps(3), followUps: [{ text: "Pay rent 2", from: "2026-11-08", status: "done" }, { text: "Open a bank account", from: "2026-10-01", status: "no" }] }),
     note("n4", "2026-11-22", { followUps: [{ text: "Pay rent 3", from: "2026-11-15", status: "done" }, { text: "Open a bank account", from: "2026-10-01", status: "no" }] }),
   ]);
   const kinds = progressFlags(r, today).map((f) => `${f.kind}:${f.on}`);
@@ -112,7 +124,7 @@ test("each goal from start to now: first session, support given, what they now d
   const m = goalStory(r, "Money and rent");
   assert.deepEqual(m.start, { date: "2026-11-01", noteId: "n1", text: "Opened the letters" });
   assert.deepEqual(m.support.map((x) => [x.text, x.how, x.noteId]), [["Read a bill", "together", "n1"]]);
-  assert.deepEqual(m.alone.map((x) => x.text), ["Fill the form", "Read a bill"]); // Ring the bank: alone once, not done since
+  assert.deepEqual(m.alone.map((x) => x.text), ["Fill the form"]); // done between visits; Read a bill was only done in the visit
   assert.deepEqual(m.left.map((x) => x.text), ["Post the form"]); // another goal's step is not here
   assert.deepEqual(goalStory(r, "Isolation").support.map((x) => x.noteId), ["n3"]); // no steps recorded: the session itself
   const closed = { ...r, actions: [{ id: "a1", ref: "step:2026-11-01:Post the form", text: "Post the form" }], actionEvents: [{ id: "a1", status: "done" }] };
@@ -187,7 +199,7 @@ test("team view: one row per tenant with figures and flags, sorted and paged", (
   assert.equal(teamPage(rows, { sort: "share", page: 3 }).rows.at(-1).share, null); // not enough yet goes last
   assert.equal(teamPage(rows, { worker: "Tom Hart" }).total, 60);
   assert.equal(teamPage(rows, { page: 99 }).page, 3);
-  const row = teamRow(person([note("n1", "2026-12-01", { stepResults: [said("alone"), said("together", "Budget")] })]), today, 4);
+  const row = teamRow(person(lived(["Kim", "Kim and Jo"])), today, 4);
   assert.deepEqual([row.alone, row.done, row.enough, row.worker], [1, 2, true, "Jo Bloggs"]);
 });
 
@@ -201,7 +213,7 @@ test("role access: the team view for managers, auditors and admins; the tree's s
 });
 
 test("RSL and managing agent: anonymised counts only, a share per place only with enough steps", () => {
-  const r = person([note("n1", "2026-12-01", { text: 'Kim said "I did it". Kim Test paid rent.', stepResults: [said("alone", "Pay rent for Kim Test"), said("together", "Budget")] })]);
+  const r = person(lived(["Kim", "Kim and Jo"], ["Pay rent for Kim Test", "Budget"]).map((n) => ({ ...n, text: 'Kim said "I did it". Kim Test paid rent.' })));
   const f = factsOf(r, {}, { id: "p1", name: "1 Test Road", managingAgent: "Agent A" }, today, "T-ABC");
   assert.deepEqual([f.alone, f.stepsDone], [1, 2]);
   assert.ok(!JSON.stringify(f).includes("Kim"), "no name, no step text"); // initials only
@@ -220,9 +232,9 @@ test("RSL and managing agent: anonymised counts only, a share per place only wit
 });
 
 test("whole-file export includes Progress and the tree's facts", () => {
-  const r = { ...person([note("n1", "2026-12-01", { stepResults: [said("alone"), said("together", "Budget")] })]), room: "Room 1", property: "1 Test Road", requests: [] };
+  const r = { ...person(lived(["Kim", "Kim and Jo"])), room: "Room 1", property: "1 Test Road", requests: [] };
   const sec = wholeFile(r, { today }).find((s) => s.key === "progress");
   assert.ok(sec);
-  assert.match(sec.rows[0][2], /Kim did 1 of 2 steps alone in the last 4 weeks/);
+  assert.match(sec.rows[0][2], /Kim did 1 of 2 agreed steps alone in the last 4 weeks/);
   assert.ok(sec.rows.some((x) => x[0] === "Growth tree" && x[1] === "On" && /1 step done alone, 0 outcomes reached/.test(x[2])));
 });

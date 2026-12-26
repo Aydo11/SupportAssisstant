@@ -73,12 +73,18 @@ import { guidedPage } from "/guided.js";
 import { riskSuggestHtml, riskHistoryHtml, riskEditWire } from "/riskview.js";
 import { provFormsList, provFormPage, provPackPage, formWordsCard, formPackCard } from "/provformsview.js";
 import { worryCard } from "/worrycard.js";
+import { sharedCards, tenantSignIn, waitingHtml } from "/tenantcards.js"; // My Week: what a tenant chose to share
 import { specsFor, useSpecs } from "/provforms.js";
 import { staffFiles, STAFF_LABEL } from "/filemeta.js";
 import { formLabel, codeFor, typeName, savedType, useFormSets, formSets, READ_TYPES } from "/formtypes.js";
 import { formCodesCard } from "/formsettings.js";
 import { rmsStepsCard } from "/rmssteps.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
+import { supportLinksCard } from "/supportview.js";
+import { setHousing, COVERS } from "/housing.js";
+import { prepTools, wirePrepTools } from "/prepedit.js";
+import { CARE_SETTINGS } from "/sessionlib.js";
+import { sessionHelpCards } from "/sessionlibview.js";
 import { SESSION_TYPES } from "/guide.js";
 import { hardVisit, offerHtml } from "/debrief.js"; // an offer of help after a hard visit
 import { nextState, NEXT_PILL, madeLine, staleWhy, byHand, HOW_MADE, nextOptions, checkCard, sinceCard, concernHtml } from "/nextprep.js"; // next visit's Get ready, made after signing
@@ -113,14 +119,14 @@ const initials = (n) => n.split(" ").map((p) => p[0]).join("");
 let residents = [], archived = [], properties = [];
 
 // No signal: a support worker's own residents come from the copy kept on this phone (offline.js); anything else says it needs signal.
-const COPY = ["/api/residents", "/api/staff-photos", "/api/form-sets"];
+const COPY = ["/api/residents", "/api/staff-photos", "/api/form-sets", "/api/session-help"];
 const NEEDS_SIGNAL = "Needs signal: your answers are safe, this runs when you're back online.";
 const noSignal = (fallback) => (e) => (e.offline ? fallback : Promise.reject(e)); // a part of a page that can be left out with no signal
 const keepsCopy = () => user().role === "worker"; // never a manager's, auditor's, agent's or RSL's view
 // A second tap while the same thing is still being saved waits for the first: on a slow signal it used to be saved twice.
 const saving = new Map();
 function api(path, body) {
-  if (!body) return callApi(path);
+  if (!body) return callApi(path).then((d) => { if (path.startsWith("/api/residents")) setHousing(d?.[0]?.housing); return d; }); // from the server or this phone's copy
   const key = path + JSON.stringify(body);
   if (!saving.has(key)) saving.set(key, callApi(path, body).finally(() => saving.delete(key)));
   return saving.get(key);
@@ -706,7 +712,7 @@ const PANELS = {
       ${[...r.assistantEdits].reverse().map((e) => `<div class="line"><div><b>${esc(e.what)}</b> <span class="muted">· applied by ${esc(e.by)} · ${esc(nice(e.at.slice(0, 10)))}</span></div><div class="muted">Before: ${esc(e.before || "(empty)")}</div><div>After: ${esc(e.after)}</div>${e.reason ? `<div class="muted">Reason: ${esc(e.reason)}</div>` : ""}</div>`).join("")}</details>` : ""}`,
   requests: (r) => requestsTab(r, user()),
   notes: (r) => (r.notes.length ? [...r.notes].reverse().map((n) => `<div class="card"><div class="row between"><div><b>${esc(nice(n.date))}</b> · ${esc(n.worker)}</div>
-    <div class="row">${n.aiAssisted ? `<span class="pill soft">${say("AI-assisted")}, signed by the worker</span>` : ""}${n.recordedOffline ? `<span class="pill soft">Recorded offline</span>` : ""}${n.created && writtenDay(n) !== n.date ? `<span class="pill AMBER">Written ${esc(nice(writtenDay(n)))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
+    <div class="row">${n.aiAssisted ? `<span class="pill soft">${say("AI-assisted")}, signed by the worker</span>` : ""}${n.noAi ? `<span class="pill AMBER">Written without the AI: a manager should read it</span>` : ""}${n.recordedOffline ? `<span class="pill soft">Recorded offline</span>` : ""}${n.created && writtenDay(n) !== n.date ? `<span class="pill AMBER">Written ${esc(nice(writtenDay(n)))}</span>` : ""}${rag(n.rag, n.score != null ? ` ${n.score}/20` : "")}</div></div>
     <div>${esc(n.text)}</div>${(n.lateEntries ?? []).map((l) => `<div class="late"><b>LATE ENTRY ${esc(nice(l.date))}, ${esc(l.author)}:</b> ${esc(l.text)} <span class="muted">(${esc(l.reason)})</span></div>`).join("")}</div>`).join("") : empty("No notes yet. Notes show here once a session is signed.")),
   wording: (r) => (r.agentView ? empty("Note wording is checked by staff who can read the notes.") : wordingCard(residentWording(r, everyone()), { title: `Note wording: ${first(r)}`, rid: r.id })),
   materials: (r) => materialsPanel(r, "materials"), "mat-drafts": (r) => materialsPanel(r, "mat-drafts"), "mat-done": (r) => materialsPanel(r, "mat-done"),
@@ -750,14 +756,14 @@ const riskRows = (list, r) => list.map((k) => { const [tone, word] = RISK_WORD[l
   return `<div class="rpo-risk pp-risk"><div><b>${esc(k.name)}</b>${k.status === "reduced" ? ` <span class="pill soft">Reduced</span>` : ""}<div class="muted">${k.score}/10${k.original ? ` (form: ${esc(k.original)})` : ""} · ${k.plan ? `Plan agreed ${esc(nice(k.plan))}` : none ? `<b class="bad">No risk management plan</b>` : "No plan"}</div>${k.triggers ? `<div class="muted">Triggers: ${esc(k.triggers)}</div>` : ""}${k.helps ? `<div class="muted">What helps: ${esc(k.helps)}</div>` : ""}</div>
   <span class="pill ${tone}">${word}${none ? " · no plan yet" : k.plan ? (planOverdue(k, isoToday()) ? " · plan over a year old" : " · plan in place") : ""}</span>${none && canAdd() && !r.archived ? `<a class="btn sm" href="#/residents/${esc(r.id)}/actions">Write a plan</a>` : "<span></span>"}</div>`; }).join("");
 // Things they now do alone: word for word from signed notes, each with its date and a link to its note. Never made up.
-const aloneCard = (r) => { const f = first(r), steps = stepEvents(r).filter((e) => e.how === "alone").map((e) => ({ text: e.text, date: e.date, noteId: e.noteId })); // the same signed steps Progress counts
+const aloneCard = (r) => { const f = first(r), steps = stepEvents(r).filter((e) => e.how === "alone" && !e.tap).map((e) => ({ text: e.text, date: e.date, noteId: e.noteId })); // the same signed steps Progress counts
   const list = [...doneAlone(r), ...steps].filter((x, i, a) => a.findIndex((y) => y.noteId === x.noteId && y.text === x.text) === i).sort((a, b) => b.date.localeCompare(a.date));
   return `<div class="card rpo-alone"><h2>Things ${esc(f)} now does alone</h2>${list.length ? `<ul class="rpo-list">${list.slice(0, 5).map((x) => `<li>${esc(x.text)} <a class="muted" href="#/visit/${esc(r.id)}/${esc(x.noteId)}">${esc(nice(x.date))}</a></li>`).join("")}</ul>${list.length > 5 ? `<a href="#/residents/${esc(r.id)}/sessions">See all notes</a>` : ""}` : `<div class="muted">Nothing yet. It fills in from signed notes: next steps ${esc(f)} did on their own, and What ${esc(f)} did themselves.</div>`}</div>`; };
 function overviewPanel(r) {
   const id = r.id, line = nextLine(r, { canAdd: canAdd(), today: isoToday() }), steps = openItems(r), lastStep = r.notes.at(-1) && nextStep(r.notes.at(-1));
   const flagList = attention(r), top = [...r.risks].sort((a, b) => b.score - a.score);
   const review = reviewQuarters(r, isoToday()).find((q) => q.due >= isoToday())?.due, next = !r.archived && nextFor(r);
-  return `${reqBanner(r)}${r.archived ? "" : draftCard(r)}${riskSuggestHtml(r, canAdd())}<div id="rms-slot"></div>
+  return `${reqBanner(r)}${r.archived ? "" : draftCard(r)}${riskSuggestHtml(r, canAdd())}<div id="rms-slot"></div>${r.agentView ? "" : `<div id="tc-slot"></div>`}
   <div class="card rpo-next"><h2>What to do next</h2>${nextPill(r) && `<div>${nextPill(r)}</div>`}${line ? `<p class="rpo-line">${esc(line)}</p>` : ""}
     <div class="label">Next steps agreed</div>${steps.length ? `<ul class="rpo-list">${steps.slice(0, 3).map((x) => `<li>${esc(x.text)}${x.due ? ` <span class="${x.due < isoToday() ? "warn-text" : "muted"}">(${esc(nice(x.due))})</span>` : ""}</li>`).join("")}</ul>${steps.length > 3 ? `<a href="#/residents/${id}/actions">See all ${steps.length} in To do</a>` : ""}` : `<div>${esc(lastStep || "None agreed yet.")}</div>`}</div>
   <div class="card pp-risks"><div class="row between"><div><h2>Risks</h2><div class="muted">From the ${esc(codeOr("risk", r))}, highest first. Every level has a word.</div></div><a class="btn ghost sm" href="#/residents/${id}/plan">All ${r.risks.length} risks</a></div>${riskRows(top.slice(0, 3), r) || `<div class="muted">No risks on file yet. Add the signed risk assessment in Files.</div>`}</div>
@@ -767,7 +773,7 @@ function overviewPanel(r) {
   ${r.agentView ? "" : pageTreeHtml(r, isoToday())}
   ${fold("profile-dates", "Key dates", `<dl class="dl">${next ? `<dt>Next session</dt><dd>${esc(dayWords(next))}</dd>` : ""}
       ${r.archived ? `<dt>Moved out</dt><dd>${esc(nice(r.archived.date))}</dd>` : `<dt>Next review</dt><dd>${review ? esc(nice(review)) : "–"}</dd>`}<dt>Council deadline (BCC) ${explain("BCC deadline")}</dt><dd>${r.deadline ? esc(nice(r.deadline)) : "Not set"}</dd>
-      <dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd></dl>`, { hint: next ? `Next session ${dayWords(next)}` : "" })}`;
+      <dt>Moved in</dt><dd>${esc(nice(r.moveIn))}${r.archived ? "" : ` (week ${r.weeksIn})`}</dd></dl>`, { hint: next ? `Next session ${dayWords(next)}` : "" })}${r.agentView || r.archived ? "" : `<div id="ta-slot"></div>`}`;
 }
 // ---------- Plan & risks tab: risks not worked on, quarterly reviews, every risk with its plan, then the journey map and plan details ----------
 function planPanel(r) {
@@ -878,6 +884,11 @@ async function person(id, tab) {
   renderPanel(r);
   if (tab === "assistant") askResident(app.querySelector("#ask-slot"), r);
   if (tab === "overview" && !gone && app.querySelector("#rms-slot")) api("/api/settings").catch(() => ({})).then((st) => rmsStepsCard(app.querySelector("#rms-slot"), r, { api, toast, canEdit: canAdd(), dpia: !!st.dpiaSignedOff, onSaved: () => person(id, "overview") }));
+  if (tab === "overview" && !r.agentView) { // needs signal; without it the rest of the page still works
+    const staff = ["worker", "manager", "admin"].includes(user().role);
+    sharedCards(app.querySelector("#tc-slot"), r, { api, toast, canReply: staff && !gone }).catch(() => {});
+    if (!gone) tenantSignIn(app.querySelector("#ta-slot"), r, { api, toast, canManage: staff && user().role !== "worker" }).catch(() => {});
+  }
   archiveWire(r);
   wireHead(app);
   app.querySelectorAll("#council-open").forEach((b) => (b.onclick = () => councilDialog(r)));
@@ -1155,6 +1166,7 @@ async function prep(id, choice) {
   <section class="vs-focusbox" aria-label="Today's focus"><div class="vs-fb-k">${esc(["Today's focus", p.choice ? chosenLine(p.choice, first(r)) : "", p.choice?.type ? SESSION_TYPES[p.choice.type]?.label ?? "" : ""].filter(Boolean).join(" · "))}</div><div class="vs-fb-t">${esc(focus)}${p.choice?.also ? ` <span class="pill soft">and ${esc(p.choice.also.toLowerCase())}</span>` : ""}</div>${p.choice?.custom ? `<div class="muted">${esc(p.choice.custom.linked)}${p.choice.custom.suggest ? `. ${esc(p.choice.custom.suggest)} <a href="#/residents/${esc(id)}/plan">Open Plan & risks</a>` : ""}</div>` : ""}${p.checkIns?.length ? `<div class="muted">Also check in on: ${p.checkIns.map((c) => esc(checkInName(c))).join(", ")}</div>` : ""}${p.auto ? `<div class="muted gr-made">${esc(madeLine(p.auto))}</div>` : ""}${why.length && byHand(p) ? `<div class="warn-text gr-made">Changed since this was made: ${esc(why.join(", "))}. The focus you chose together is kept.</div>` : ""}
     ${r.archived ? "" : `<button type="button" class="btn quiet vs-change" id="refocus-btn">Change the focus</button>`}</section>
   ${p.plannedOutcome ? `<section class="gr-good" aria-labelledby="gr-good-h"><h2 id="gr-good-h">What good looks like today</h2><p>${esc(p.plannedOutcome)}</p>${r.archived ? "" : `<p class="muted">If ${fn} wants something else: ${plan2 ? `try "${esc(plan2.title)}"` : "ask what would help today"}. Tap Change the focus.</p>`}</section>` : ""}
+  ${prepTools(r, p, { esc, nice })}
   <div class="vs-folds">
   <details class="vs-fold" id="vs-f-know" open><summary><span class="vs-fn" aria-hidden="true">1</span><h2>Know before you go in</h2></summary><div class="vs-fold-b">
 <div class="vs-list">${risks.slice(0, 2).map((k) => `<div class="vs-rk"><div class="vs-rk-h"><b>${esc(k.name)}</b><span class="vs-pill ${lvl(k)[0]}">${lvl(k)[1]} · ${k.plan ? "has a plan" : "no plan yet"}</span></div><span class="muted">Risk ${k.score} out of 10.${k.plan ? ` Plan from ${esc(nice(k.plan))}.` : ""}</span></div>`).join("") || `<div class="vs-rk muted">No risks on file.</div>`}
@@ -1209,6 +1221,7 @@ async function prep(id, choice) {
   <div class="vs-bar" role="group" aria-label="Get ready"><a class="btn quiet" href="#/today">Back</a><p id="vs-foot-n" class="muted"></p><a class="btn vs-go" href="#/live/${id}">${r.session ? "Back to the visit" : "Start the visit"} ${icon("chevron", 20)}</a></div>`;
   app.querySelector("#paper-print").onclick = () => paperSheet(r, readyQuestions(openItems(r), p.questions, ASK_MAX, first(r)), p.proofToCollect ?? []);
   wirePickers(app);
+  wirePrepTools(app, r, { api, toast, aiWorking, again: () => prep(id), body: { worker: user().name, open: openItems(r) } });
   app.querySelector("#ai-again")?.addEventListener("click", async (e) => {
     const b = e.currentTarget, msg = app.querySelector("#ai-again-msg");
     b.disabled = true; aiWorking(msg, ["Asking the AI…", "Keeping the same focus…"], { compact: true });
@@ -2268,7 +2281,7 @@ async function session(id, step = "") {
     drawLeft();
   });
   // Elaborate into full note: every answer here plus the facts on file, aiming for 350-400 words (headings, dates and times not counted), checked like any note. Short of facts? Questions, never padding.
-  const fullNote = async () => {
+  const fullNote = async (plain = false) => {
     if (offline) { // the note is written by AI on the server: the answers wait here, and nothing is lost
       $("#full").hidden = false;
       $("#full").innerHTML = `<div class="label">Saved on this phone</div><div>${esc(NEEDS_SIGNAL)}</div><div class="muted">When you have signal, open this session again and press Write my note. Then check and sign as normal. If you recorded it today, it still counts as written on the day.</div>`;
@@ -2277,9 +2290,9 @@ async function session(id, step = "") {
     const answered = [...app.querySelectorAll("[data-gap]")].map((x) => ({ q: x.dataset.gap, a: x.value.trim() })).filter((g) => g.a);
     saved.gapAnswers = [...(saved.gapAnswers ?? []).filter((g) => !answered.some((x) => x.q === g.q)), ...answered];
     saved.store();
-    const body = gather(), out = $("#full"), { minWordsDetails: min, aimWordsDetails: aim, maxWordsDetails: max } = SESSION_RULES;
+    const body = { ...gather(), plain: plain === true }, out = $("#full"), { minWordsDetails: min, aimWordsDetails: aim, maxWordsDetails: max } = SESSION_RULES;
     sessionStorage.setItem("draftWorker", body.worker);
-    prog(2, "Writing your note, then checking it. About a minute…");
+    prog(2, plain === true ? "Putting your answers into a note…" : "Writing your note, then checking it. About a minute…");
     setStage("sign"); window.scrollTo(0, 0);
     out.hidden = false; $("#no-note").hidden = true; aiWorking(out, ["Gathering your answers…", "Reading the file: risks, goals and last session…", "Writing the full note…", "Keeping quotes word for word…", ...(r.checkMode === "facts" ? [] : ["Aiming for 350 to 400 words…"]), "Checking it against the audit rules…"]); $("#go").disabled = true;
     out.scrollIntoView({ block: "start" });
@@ -2295,7 +2308,8 @@ async function session(id, step = "") {
       $("#wr-prog").hidden = true;
       landed(out);
       await signPart(id);
-    } catch (e) { $("#wr-prog").hidden = true; out.innerHTML = troubleHtml(e, { typeIt: false }); wireTrouble(out, { retry: fullNote }); } // everything typed stays in the draft
+    } catch (e) { $("#wr-prog").hidden = true; out.innerHTML = troubleHtml(e, { typeIt: false }); wireTrouble(out, { retry: () => fullNote() });
+      if (e.ai) { out.querySelector(".ai-trouble .row")?.insertAdjacentHTML("beforeend", `<button type="button" class="btn ghost sm" data-plain>Write it without the AI</button>`); out.querySelector("[data-plain]")?.addEventListener("click", () => fullNote(true)); } } // everything typed stays in the draft
     $("#go").disabled = false;
     drawLeft();
   };
@@ -2681,6 +2695,8 @@ async function todayPage() {
       seen: mine.filter((r) => sinceContact(r, today) === 0).map((r) => esc(first(r))).join(", ") } });
   if (u.role === "worker") wireDayPlan(app, { mine: () => dayCounts(residents, today, u.role, u.name).mine, card: planCard, today, who: u.username, store: localStorage, fail,
     prepare: (r, el) => { aiWorking(el, [`Getting ready for ${first(r)}…`, "Reading the roadmap and last note…", "Choosing today's focus…", `Writing questions for ${first(r)}…`], { compact: true }); return api("/api/prepare", { id: r.id, worker: u.name, open: openItems(r), choice: readyChoice(r) }); }, reload: () => load().catch(noSignal()) });
+  // Cards tenants shared that need a reply (tenantcards.js): one row a person, above "Finish off".
+  if (["worker", "manager"].includes(u.role)) api("/api/cards").then((x) => app.querySelector("#write-up")?.insertAdjacentHTML("beforebegin", waitingHtml(x.waiting, residents))).catch(() => {});
   // The day's summary and planner need signal; the residents above do not.
   app.querySelector("#more-top").innerHTML = (await todayCard(api).catch(noSignal(""))) + (u.role === "worker" ? await planTodayCard(api).catch(noSignal("")) : "") + requestsCard(mine);
   if (canAssist()) assistantChat(app.querySelector("#asst"), { prompts: [due[0] || late[0] ? `Prepare today's session for ${first(due[0] || late[0])}` : "", ...DASH_PROMPTS("")].filter(Boolean) });
@@ -2709,7 +2725,7 @@ async function settingsPage() {
     <div>Signed in as <b>${esc(u.name)}</b> (${esc(ROLES[u.role]?.label ?? u.role)})<div class="muted">Username ${esc(u.username)}. Your role is set by an admin on the Staff page.</div></div>
     <div class="row"><button type="button" class="btn ghost" id="pw-change">Change password</button><button type="button" class="btn ghost" id="sign-out">Sign out</button></div></div>
   <div class="card" id="ts-card"></div>
-  <div id="services-set"></div><div id="form-codes"></div><div id="form-pack"></div><div id="form-words"></div><div id="rm-settings"></div>
+  <div id="guidance-set"></div><div id="acts-set"></div><div id="services-set"></div><div id="support-links-set"></div><div id="form-codes"></div><div id="form-pack"></div><div id="form-words"></div><div id="rm-settings"></div>
   <div class="card"><h2>Your photo</h2><div class="muted">Shown next to your name in this app. Cropped to a square in your browser; location data is removed.</div><div id="me-photo"></div></div></aside>
   <div class="rc-main stack"><div class="card"><h2>Appearance</h2><div class="muted">Dark mode is easier on the eyes at night. Saved in this browser straight away.</div>
     <div class="seg" role="group" aria-label="Theme">${[["light", "Light", "sun"], ["dark", "Dark", "moon"], ["", "Match device", "device"]].map(([k, l, i]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${theme() === k}">${icon(i, 20)} ${l}</button>`).join("")}</div>
@@ -2865,7 +2881,9 @@ async function settingsPage() {
     const dlg = dialog(`<h2>Turn off two-step sign-in?</h2><p>Then only your password keeps your account safe.</p><label>Code from your app, or a backup code<input name="code" required inputmode="numeric" autocomplete="one-time-code" autocapitalize="none"></label>`, "Turn off");
     dlg.ok = async (f) => { await api("/api/twostep/off", { code: f.get("code") }); location.reload(); };
   });
+  sessionHelpCards(app.querySelector("#guidance-set"), app.querySelector("#acts-set"), { api, toast, user });
   servicesCard(app.querySelector("#services-set"), { api, toast, user }).catch(() => {});
+  supportLinksCard(app.querySelector("#support-links-set"), { api, toast, user }).catch(() => {});
   formCodesCard(app.querySelector("#form-codes"), { api, toast, user });
   const words = () => formWordsCard(app.querySelector("#form-words"), { api, toast, user }).catch(fail);
   words();
@@ -2889,6 +2907,14 @@ async function settingsPage() {
   <form class="card" id="live-set"><h2>Live transcript in sessions</h2><div class="muted">Off unless you turn it on. When on, a worker can turn the conversation into text during a session, only after the tenant and the worker each tick that they agree. Pathway's own voice tool does the listening on the worker's phone or laptop, so the sound stays on that device. A worker who picks Browser voice in their Settings uses the browser's speech service instead, and audio may then go online. Only what the worker keeps goes in the note.</div>
     <div class="alert">Data protection: do not use this for real tenants until the DPIA for live transcription is signed off. Practice and demo records only.</div>
     <label class="tick"><input type="checkbox" id="c-live"${set.liveTranscript ? " checked" : ""}> Allow live transcripts</label><div class="row"><button class="btn">Save</button></div></form>
+  <div class="card" id="care-set"><h2>Care setting</h2><div class="muted">Pathway is built and checked for supported housing. The others stay locked until their own rules are built and approved locally.</div>
+    <ul class="care-list">${CARE_SETTINGS.map((c) => `<li><b>${esc(c.name)}</b> <span class="pill ${c.open ? "GREEN" : "soft"}">${c.open ? "In use" : "Locked"}</span>${c.needs ? `<details><summary>What it needs first</summary><ul>${c.needs.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}</li>`).join("")}</ul></div>
+  <form class="card" id="home-set"><h2>What tenants pay for their home</h2><div class="muted">Used in budget sheets, money games, My Week and the AI. Anything ticked is never shown as a separate bill.</div>
+    <label for="c-home">What you call it</label><input id="c-home" maxlength="40" value="${esc(set.housing.label)}">
+    <div class="label">It covers</div>${COVERS.map((k) => `<label class="tick"><input type="checkbox" name="c-cover" value="${k}"${set.housing.includes.includes(k) ? " checked" : ""}> ${k[0].toUpperCase()}${k.slice(1)}</label>`).join("")}<div class="row"><button class="btn">Save</button></div></form>
+  <form class="card" id="tenant-set"><h2>Tenant sign-in</h2><div class="muted">Lets tenants sign in to My Week, to plan their week and share cards with their worker. A manager or admin makes each sign-in on the resident's page. Turning it off signs every tenant out. What they saved is kept.</div>
+    <div class="alert">Data protection: do not turn this on for real tenants until the DPIA is signed off. Demo records only.</div>
+    <label class="tick"><input type="checkbox" id="c-tenant"${set.tenantSignIn ? " checked" : ""}> Allow tenant sign-in</label><div class="row"><button class="btn">Save</button></div></form>
   <form class="card" id="ooh-set"><h2>Lone working: out-of-hours steps</h2><div class="muted">What a manager does when a lone working alert is escalated. Shown to them on the alert. Write your organisation's real steps and numbers. Pathway never makes them up and never rings 999 itself.</div>
     <label for="c-ooh">Steps</label><textarea id="c-ooh" rows="5" maxlength="1500">${esc(set.outOfHours ?? "")}</textarea><div class="row"><button class="btn">Save</button></div></form>
   <form class="card" id="oncall-set"><h2>On-call number</h2><div class="muted">Shown on every Session guide, next to 999, so workers know who to ring when they are worried.</div>
@@ -2918,6 +2944,15 @@ async function settingsPage() {
   app.querySelector("#live-set").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/settings", { liveTranscript: app.querySelector("#c-live").checked }); toast("Saved"); } catch (err) { fail(err); }
+  };
+  app.querySelector("#home-set").onsubmit = async (e) => {
+    e.preventDefault();
+    const housing = { label: app.querySelector("#c-home").value, includes: [...app.querySelectorAll('[name="c-cover"]:checked')].map((x) => x.value) };
+    try { await api("/api/settings", { housing }); setHousing(housing); toast("Saved"); } catch (err) { fail(err); }
+  };
+  app.querySelector("#tenant-set").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/api/settings", { tenantSignIn: app.querySelector("#c-tenant").checked }); toast("Saved"); } catch (err) { fail(err); }
   };
   app.querySelector("#ooh-set").onsubmit = async (e) => {
     e.preventDefault();
@@ -3436,6 +3471,7 @@ const start = async (me) => {
   foldUser(me.username);
   if (!walkReady) walkReady = initWalk({ user, residents: () => residents, ask: (q) => fab?.ask(q) }) ?? true;
   if (keepsCopy() && !offline) putCopy("me", me); else if (!keepsCopy()) await wipe();
+  if (keepsCopy()) api("/api/session-help").catch(() => {}); // kept on the phone now, so the safeguarding contacts open in a visit with no signal
   document.body.classList.remove("signed-out"); route(); startChatFeed(toast); if (!loneOn) loneOn = !!watchLone({ api, user, toast }); (fab ??= floatingAssistant({ canUse: () => !!user().role, pageOnly: () => !canAssist(), pageState: () => app.pageState?.() ?? null, findResident: (id) => find(id) })).sync();
   if (!offline) syncNow(); // anything typed with no signal last time, then the phone was closed
 };
@@ -3449,5 +3485,6 @@ const summary = async (me) => {
 };
 if (signedIn === null) app.innerHTML = `<h1>No signal</h1><div class="card"><div>Signing in needs signal. Try again when you have signal.</div><div class="muted">No signal at the visit? Use a paper session sheet and type it up later.</div></div>`;
 else if (!signedIn) loginPage(app, start, summary);
+else if (signedIn.role === "tenant") location.replace("/my-place.html"); // a tenant's own pages; nothing here would open for them
 else if (signedIn.mustChange) firstRun(app, signedIn, start, true);
 else start(signedIn);

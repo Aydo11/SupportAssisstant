@@ -2,29 +2,25 @@
 import { icon } from "/shell.js";
 import { dateField, wirePickers } from "/datepick.js";
 import { dayWords, addDays } from "/timeline.js";
-import { NO_HELP, guidanceHtml, cardFor, lateBy, OTHERS, otherLine, cleanOthers } from "/sidebyside.js";
+import { guidanceHtml } from "/sessionlib.js";
+import { cardFor, lateBy, OTHERS, otherLine, cleanOthers } from "/sidebyside.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const today = () => new Date().toISOString().slice(0, 10);
 
-// The organisation's guidance and activity cards. The last copy is kept on the device, so it opens with no signal.
-const KEY = "sbs-help";
-const kept = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? NO_HELP; } catch { return NO_HELP; } };
-const dated = (h) => (h.guidance?.state === "ok" && h.guidance.reviewBy && h.guidance.reviewBy < today() ? { ...h, guidance: { ...h.guidance, state: "outofdate" } } : h);
-export async function sessionHelp(api) {
-  try { const h = await api("/api/session-help"); if (h?.guidance) localStorage.setItem(KEY, JSON.stringify(h)); } catch { /* no signal, or not set up: the kept copy, else the "not added yet" words */ }
-  return dated(kept());
-}
+// The organisation's guidance and activity cards. With no signal the app's own kept copy answers (COPY in app.js); null: it could not be opened.
+let help = null;
+export const sessionHelp = async (api) => { try { const h = await api("/api/session-help"); if (h?.guidance) help = h; } catch { /* the last one opened, or the "could not be opened" words */ } return help; };
 
 // Pause and get guidance: a box over the screen, so nothing under it changes and Go back is exactly where they were.
 // onWorry: the page's own worry form. With none, the same report is sent from here.
-export function openGuidance({ api, r, first, onCall = "", topic = "", offline = () => false, toast, onWorry }) {
+export function openGuidance({ api, r, first, onCall = "", topic = "", toast, onWorry }) {
   const d = document.createElement("dialog"), from = document.activeElement;
   d.className = "lv-sheet sbs-dlg"; d.dataset.nokeep = ""; d.setAttribute("aria-labelledby", "sbs-h");
   const shut = () => d.close(), $ = (s) => d.querySelector(s);
-  const draw = (h) => guidanceHtml(h, { card: cardFor(h, topic), onCall });
+  const draw = (h) => { const c = cardFor(h, topic); return `${c?.pause ? `<p><b>For this activity:</b> ${esc(c.pause)}</p>` : ""}${guidanceHtml(h?.guidance ?? null)}${!h && onCall ? `<p>Manager on call: <a href="tel:${esc(String(onCall).replace(/[^\d+]/g, ""))}"><b>${esc(onCall)}</b></a></p>` : ""}`; };
   d.innerHTML = `<div class="stack lv-sheet-in"><div class="row between"><h2 id="sbs-h" tabindex="-1">Pause and get guidance</h2><button type="button" class="icon-btn" data-x aria-label="Close">${icon("close")}</button></div>
-    <div id="sbs-g">${draw(dated(kept()))}</div>
+    <div id="sbs-g">${help ? draw(help) : '<div class="alert">If someone is in danger now, call <a href="tel:999"><b>999</b></a></div>'}</div>
     <div class="sbs-note"><p><b>Saving a session note does not report a concern.</b> If you are worried about ${esc(first)}, report it.</p><button type="button" class="btn ghost" data-w>${icon("warn", 20)} Report a worry</button></div>
     <button type="button" class="btn big-btn" data-x>Go back</button></div>`;
   const report = () => {
@@ -39,7 +35,7 @@ export function openGuidance({ api, r, first, onCall = "", topic = "", offline =
   d.addEventListener("click", (e) => { if (e.target === d || e.target.closest("[data-x]")) shut(); else if (e.target.closest("[data-w]")) report(); else if (e.target.closest("a[href^='#']")) shut(); });
   d.addEventListener("close", () => { d.remove(); from?.focus?.({ preventScroll: true }); });
   document.body.append(d); d.showModal(); $("#sbs-h").focus();
-  if (!offline()) sessionHelp(api).then((h) => { if (d.isConnected) $("#sbs-g").innerHTML = draw(h); });
+  sessionHelp(api).then((h) => { if (d.isConnected) $("#sbs-g").innerHTML = draw(h); });
 }
 
 // ---- What we said we would do ----

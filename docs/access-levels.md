@@ -16,6 +16,10 @@ Lines marked **CHOICE** are defaults we picked. Each one is easy to change: tell
 | RSL | None. Anonymised figures only (Governance page). |
 | Admin | Every tenant. Every time an admin opens a file it is logged. |
 
+**Tenants (My Week) are not staff.** A tenant has their own sign-in and sees only their own plan and cards. They open no staff page or route, and are on no
+staff list. Off until an admin turns on Tenant sign-in in Settings; do not do that for real tenants until the DPIA is signed off. No staff role, admin
+included, can see a private plan or card, or that there is one. They are in the database file, so whoever runs the server could read them there.
+
 **CHOICE: cover.** A worker sees the names and rooms (nothing else) of tenants whose key worker has the same manager.
 Pressing **Pick up** starts a session in the worker's name; the file opens to them until the note is signed or the session is
 cancelled, and it is logged. *Other option:* workers see every file in their team all the time (wider, less private).
@@ -44,11 +48,14 @@ cancelled, and it is logged. *Other option:* workers see every file in their tea
 | Staff profile (details, sign-in status, tenants, work, history) | 👁 own | 👁 own team | 👁 everyone | 👁 own | 👁 own | ✅ |
 | Assign a key worker, "Move all to…" | ❌ | ✅ within their team | ✅ anyone | ❌ | ❌ | ✅ |
 | Sign-in accounts: make, reset password, lock, change username or role, turn off (left) | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| A tenant's My Week sign-in: make, reset password, turn off | 👁 is there one | ✅ team | 👁 is there one | ❌ | ❌ | ✅ |
+| Cards a tenant chose to share: read, reply | ✅ own tenants | ✅ team | 👁 | ❌ | ❌ | ✅ |
 | Add a tenant, properties | ✅ add tenant | ✅ add tenant, edit properties | ✅ add tenant, edit properties | 👁 their properties | ❌ | ✅ |
 | Import from a spreadsheet (never deletes) | ❌ | ✅ residents | ✅ residents | ❌ | ❌ | ✅ properties, residents, staff |
 | Move out / move back in | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | RSL governance | ❌ | ❌ | ❌ | reply to RSL requests for their organisation | ✅ | 👁 |
 | Assistant: page help ("What do I do here?", "How do I…?", "Why can't I sign?") | ✅ own tenants | ✅ team | ✅ all | 👁 how to use their own pages only, no resident details | 👁 how to use their own pages only, no resident details | ✅ |
+| Session activities, and safeguarding guidance and contacts (Settings) | 👁 | ✅ | 👁 | ❌ | ❌ | ✅ |
 | Settings (own password, own photo, theme) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Exports and PDFs of a file | ✅ | ✅ | ✅ | ❌ | ❌ (Governance CSV is anonymised) | ✅ |
 | Search | ✅ | ✅ | ✅ | names and figures only, no note text | counts and initials only | ✅ |

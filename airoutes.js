@@ -149,7 +149,7 @@ export function aiRoutes({ routes, residents, store, state, save, allNotes, allP
     state(r.id).flags = flagsOf(r).filter((f) => !(f.noteId === "draft" && f.source !== "manual"));
     refreshPattern(r, d);
     const code = flagsOf(r).filter((f) => f.noteId === "draft").map((f) => `${f.type}: ${f.reason}`);
-    const { flags } = await ask("FLAGS", `${context(r)}\n\nCODE FLAGS:\n${code.join("\n") || "none"}\nDRAFT NOTE:\n${draftText(d)}`);
+    const { flags } = d.input.plain ? { flags: [] } : await ask("FLAGS", `${context(r)}\n\nCODE FLAGS:\n${code.join("\n") || "none"}\nDRAFT NOTE:\n${draftText(d)}`);
     const text = norm(draftText(d)), at = new Date().toISOString();
     const kept = flags.filter((f) => FLAG_TYPES[f.type] && (!f.quote || text.includes(norm(f.quote))));
     for (const f of kept) flagsOf(r).push({ id: newId(), noteId: "draft", source: "ai", type: f.type, text: f.quote, reason: f.reason, by: "AI (judgement)", at, status: "open", alert: f.type === "safeguarding" ? "Team manager" : "" });

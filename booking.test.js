@@ -190,6 +190,16 @@ test("server: the AI is down: Get ready is made from the file and says so; Try t
   assert.equal(yes.made.how, "ai");
   assert.deepEqual([yes.choice.title, yes.choice.by], ["Mental health", "resident"]);
   assert.equal((await call("/api/prepare", { id: "alex", worker: "Jo Bloggs", open: [], again: true })).json.made.at, yes.made.at); // made by the AI already
+  assert.ok(yes.sources.some((x) => x.what === "Visit note" && x.noteId) && yes.sources.some((x) => x.what === "Risk assessment"), "says which records it came from");
+  // Change this plan: reword it, set the AI's plan aside, ask for the AI again. The focus stays the same.
+  const ed = (await call("/api/prep/edit", { id: "alex", plannedOutcome: "Alex picks one walk", questions: ["How was the park?", ""] })).json;
+  assert.deepEqual([ed.plannedOutcome, ed.questions[0].text, ed.questions[1].text, ed.questions.length], ["Alex picks one walk", "How was the park?", yes.questions[1].text, yes.questions.length]); // an empty box keeps its question
+  assert.equal(ed.edited.by, "Jo Bloggs");
+  const aside = (await call("/api/prepare", { id: "alex", worker: "Jo Bloggs", open: [], plainPlan: true })).json;
+  assert.deepEqual([aside.made.how, aside.choice.title], ["plain", "Mental health"]); assert.doesNotMatch(JSON.stringify(aside), /\[Mock\]/);
+  const back = (await call("/api/prepare", { id: "alex", worker: "Jo Bloggs", open: [], remake: true })).json;
+  assert.deepEqual([back.made.how, back.choice.title, back.edited], ["ai", "Mental health", undefined]);
+  for (const who of ["lee.turner", "rhona.price"]) assert.equal((await call("/api/prep/edit", { id: "alex", plannedOutcome: "x" }, who)).status, 403, who);
 });
 test("server: signing books the next visit and keeps a short copy of the Get ready used; a bad date saves nothing", async () => {
   await call("/api/start", { id: "alex" });

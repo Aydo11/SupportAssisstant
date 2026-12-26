@@ -48,9 +48,9 @@ test("the agent's digest keeps the figure, not the words", () => {
   assert.equal(agentLine({ text: "No contact for 9 days.", href: "#/residents/a" }).href, "#/residents");
 });
 test("the auditor has every right a manager has; only managers, auditors and admins sign off audit tasks", () => {
-  // Exceptions: quarterly reviews are read, never written (docs/access-levels.md). Asked for: a provider's own forms are read by the auditor, never filled in or signed (provforms.js); "Our folders" on the Residents page are changed by managers and admins only (folders.js), and
+  // Exceptions: a tenant's shared cards are read, never replied to, and their sign-in is made by a manager or admin (tenant.js); quarterly reviews are read, never written (docs/access-levels.md). Asked for: a provider's own forms are read by the auditor, never filled in or signed (provforms.js); "Our folders" on the Residents page are changed by managers and admins only (folders.js), and
   // the next visit is booked by the people who run it: the key worker, cover, a manager or an admin. The sheets a resident keeps are made by the same people (sheets.js).
-  for (const [route, roles] of Object.entries(ROUTE_ROLES)) if (roles.includes("manager") && !["POST /api/review", "POST /api/review/late", "POST /api/review/signoff", "POST /api/folders", "POST /api/book", "POST /api/provform/draft", "POST /api/provform/sign", "POST /api/provform/pack", "POST /api/provform/keep"].includes(route) && !route.startsWith("POST /api/sheet")) assert.ok(roles.includes("auditor"), route);
+  for (const [route, roles] of Object.entries(ROUTE_ROLES)) if (roles.includes("manager") && !["POST /api/cards", "POST /api/tenant-account", "POST /api/review", "POST /api/review/late", "POST /api/review/signoff", "POST /api/folders", "POST /api/book", "POST /api/provform/draft", "POST /api/provform/sign", "POST /api/provform/pack", "POST /api/provform/keep", "POST /api/session-help"].includes(route) && !route.startsWith("POST /api/sheet")) assert.ok(roles.includes("auditor"), route);
   assert.equal(actionProblem({ role: "auditor" }, { op: "add" }), null);
   assert.equal(actionProblem({ role: "auditor" }, { op: "signoff" }), null);
   assert.match(actionProblem({ role: "worker" }, { op: "signoff" }), /Only a manager/);

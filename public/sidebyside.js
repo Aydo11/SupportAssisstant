@@ -26,8 +26,15 @@ export function kindOf(step, first, worker = "") {
 }
 // What we said we would do for them and have not done yet, with its place in the open list (the fu-… answers use it).
 // Left out: "Next session", a booked next try after a missed visit and "Check with them how this went". The visit itself answers those.
-export const promises = (open = [], first = "", worker = "") => open.map((x, i) => ({ ...x, i, kind: kindOf(x, first, worker) }))
+export const promises = (open = [], first = "", worker = "") => open.map((x, i) => ({ ...x, i: x.key ?? i, kind: kindOf(x, first, worker) }))
   .filter((x) => ["worker", "service"].includes(x.kind) && !x.attempt && !x.ask && !/^(?:(?:the )?next (?:session|visit|contact)|check with .* how this went)\b/i.test(t(x.text)));
+// A promise made by saying yes to a card they shared (GET /api/cards): asked about in the visit like any other, until a signed note says
+// it is done. key: its own name in the draft, because it is not from a note and the list can change while the visit is open.
+export const cardPromises = (cards = [], notes = []) => cards.flatMap((c) => { const p = (c.worker ?? []).filter((x) => x.kind !== "suggest").at(-1); if (!p?.due) return [];
+  let x = { text: p.text, who: p.by, due: p.due, from: p.at.slice(0, 10), card: c.id, key: `c${c.id}` };
+  for (const n of notes) { if (n.nextSteps?.some((y) => y.card === c.id)) return []; // on the list already, as a step from a visit
+    for (const f of n.followUps ?? []) if (f.card === c.id && f.text === p.text) { if (["done", "dropped"].includes(f.status)) return []; if (f.due) x = { ...x, due: f.due, moved: f.reason ?? "" }; } }
+  return [x]; });
 export const lateBy = (due, today) => (isDay(due) && due < today ? Math.round((Date.parse(today) - Date.parse(due)) / 864e5) : 0);
 // Answered: done, or a new date and why, or not needed and why.
 export const answered = (saved, i) => { const s = saved?.[`fu-s${i}`], why = !!t(saved?.[`fu-r${i}`]); return ["done", "partly", "no", "changed"].includes(s) || (s === "dropped" && why) || (s === "open" && why && isDay(saved?.[`fu-d${i}`])); };
@@ -44,12 +51,12 @@ export const answerOf = (f) => (FROM[f?.answer] ? f.answer : FROM[f?.status] ? f
 // Every open step with its answer, for the note. asked(x): the question that was asked about it, so their own words go with it.
 // steps: what was agreed today. A step that something got in the way of, turned into our job (saved.barriers), is replaced by it (to), so they are not set the same goal again.
 export function followUpsFrom(open = [], saved = {}, answers = [], asked = () => "", steps = []) {
-  return open.map((x, i) => { const to = saved[`fu-s${i}`] === "no" && steps.find((y) => saved.barriers?.[y.text]?.of === x.text)?.text; const s = saved[`fu-s${i}`] || "open", due = s === "open" && isDay(saved[`fu-d${i}`]) ? saved[`fu-d${i}`] : "", q = asked(x), words = q && t(answers.find((a) => a.q === q)?.a);
+  return open.map((x, n) => { const i = x.key ?? n, to = saved[`fu-s${i}`] === "no" && steps.find((y) => saved.barriers?.[y.text]?.of === x.text)?.text; const s = saved[`fu-s${i}`] || "open", due = s === "open" && isDay(saved[`fu-d${i}`]) ? saved[`fu-d${i}`] : "", q = asked(x), words = q && t(answers.find((a) => a.q === q)?.a);
     const answer = asked(x) ? ANSWER[s] : ""; // theirs to answer; our own promises are only ticked done
-    return { text: x.text, from: x.from, status: s === "changed" ? "dropped" : STATUS.includes(s) ? s : "open", cameOf: t(saved[`fu-c${i}`]), reason: s === "changed" ? words || "" : s === "dropped" || due ? t(saved[`fu-r${i}`]) : "", ...(answer && { answer }), ...(due && { due }), ...(words && { words }), ...(to && { to }) }; });
+    return { text: x.text, from: x.from, status: s === "changed" ? "dropped" : STATUS.includes(s) ? s : "open", cameOf: t(saved[`fu-c${i}`]), reason: s === "changed" ? words || "" : s === "dropped" || due ? t(saved[`fu-r${i}`]) : "", ...(answer && { answer }), ...(due && { due }), ...(words && { words }), ...(to && { to }), ...(x.card && { card: x.card }) }; });
 }
 export const cleanFollowUps = (list) => (Array.isArray(list) ? list : []).map((f) => { const answer = answerOf(f), status = answer ? FROM[answer] : STATUS.includes(f?.status) ? f.status : "open", due = status === "open" && isDay(f?.due) ? f.due : "";
-  return { text: cut(f?.text, 5000), from: cut(f?.from, 300), status, cameOf: cut(f?.cameOf, 300), reason: status === "dropped" || due ? cut(f?.reason || (answer === "changed" ? f?.words : ""), 1000) : "", ...(answer && { answer }), ...(due && { due }), ...(t(f?.words) && { words: cut(f.words, 1000) }), ...(status === "no" && t(f?.to) && { to: cut(f.to, 5000) }) }; });
+  return { text: cut(f?.text, 5000), from: cut(f?.from, 300), status, cameOf: cut(f?.cameOf, 300), reason: status === "dropped" || due ? cut(f?.reason || (answer === "changed" ? f?.words : ""), 1000) : "", ...(answer && { answer }), ...(due && { due }), ...(t(f?.words) && { words: cut(f.words, 1000) }), ...(status === "no" && t(f?.to) && { to: cut(f.to, 5000) }), ...(t(f?.card) && { card: cut(f.card, 80) }) }; });
 // One line for the note writer. A changed mind is told as their choice, never as something that failed.
 export const followLine = (f) => `${f.text}: ${f.answer === "changed" ? "they changed their mind, so this is closed. It is their choice, not a failure" : f.status === "partly" ? "partly worked" : f.status}${f.due ? `, new date ${f.due}` : ""}${f.cameOf ? `, ${f.cameOf}` : ""}${f.reason && f.reason !== f.words ? ` (${f.status === "dropped" ? "dropped" : "why"}: ${f.reason})` : ""}${f.words ? `. They said: ${quote(f.words)}` : ""}`;
 
@@ -82,21 +89,5 @@ export function addPart(note, heading, text, source) {
 }
 export const mattersHead = (first) => `What matters to ${first}`;
 
-// ---- The organisation's guidance (GET /api/session-help) ----
-// Nothing is made up here. With none on file, or one past its review date, it says so and sends the worker to their supervisor.
-export const NO_HELP = { guidance: { state: "missing" }, cards: [] };
-export const cardFor = (help, topic) => { const on = (help?.cards ?? []).filter((c) => c?.on !== false && c.state !== "outofdate"); return on.find((c) => c.topic === topic) ?? null; };
-const phone = (p) => (t(p) ? `<a href="tel:${esc(t(p).replace(/[^\d+]/g, ""))}"><b>${esc(p)}</b></a>` : "");
-const web = (u) => /^https?:\/\//i.test(t(u)) || /^#\//.test(t(u));
-export function guidanceHtml(help, { card = null, onCall = "" } = {}) {
-  const g = help?.guidance ?? {}, state = ["ok", "outofdate"].includes(g.state) ? g.state : "missing", people = (g.contacts ?? []).filter((c) => c?.name || c?.phone), out = g.outOfHours;
-  const row = (role, name, tel, when) => `<li><span><b>${esc(role)}</b>${name ? ` ${esc(name)}` : ""}${when ? ` <span class="muted">${esc(when)}</span>` : ""}</span>${phone(tel)}</li>`;
-  return `<p class="alert sbs-999">If someone is in danger now, call <a href="tel:999"><b>999</b></a>.</p>
-    ${state === "missing" ? `<p><b>Your organisation has not added its guidance here yet.</b> Tell your supervisor or manager now, and follow your organisation's own procedure.</p>` : ""}
-    ${state === "outofdate" ? `<p class="alert info"><b>This guidance is past its check date.</b> Ask your supervisor or manager before you use it.</p>` : ""}
-    ${state !== "missing" && card?.pause ? `<p><b>For this activity:</b> ${esc(card.pause)}</p>` : ""}
-    ${state !== "missing" && t(g.text) ? `<div class="sbs-text">${t(g.text).split(/\n+/).map((p) => `<p>${esc(p)}</p>`).join("")}</div>` : ""}
-    ${state !== "missing" && web(g.link) ? `<p><a href="${esc(g.link)}"${/^#/.test(g.link) ? "" : ' target="_blank" rel="noopener"'}>Open the full procedure</a></p>` : ""}
-    ${state !== "missing" && (people.length || out?.phone) ? `<ul class="sbs-who">${people.map((c) => row(c.role ?? "", c.name, c.phone, c.when)).join("")}${out?.phone ? row("Out of hours", out.name, out.phone, "") : ""}</ul>` : onCall ? `<ul class="sbs-who">${row("Manager on call", "", onCall, "")}</ul>` : ""}
-    ${state !== "missing" && (g.version || g.owner || g.reviewBy) ? `<p class="muted">${esc([g.version && `Version ${g.version}`, g.owner && `kept by ${g.owner}`, g.reviewBy && `check by ${g.reviewBy}`].filter(Boolean).join(" · "))}</p>` : ""}`;
-}
+// The organisation's own activity card for today's topic (sessionlib.js). Only one a manager has approved and that is still in date.
+export const cardFor = (help, topic) => (help?.cards ?? []).find((c) => c.on !== false && c.state === "ok" && c.topic === topic) ?? null;

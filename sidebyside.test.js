@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { LEVELS, kindOf, promises, answered, halfSaid, followUpsFrom, cleanFollowUps, followLine, barrierStep, mattersFrom, cleanAgreed, agreedText, cleanOthers, otherLine, addPart, guidanceHtml, cardFor, lateBy } from "./public/sidebyside.js";
+import { LEVELS, kindOf, promises, answered, halfSaid, followUpsFrom, cleanFollowUps, followLine, barrierStep, mattersFrom, cleanAgreed, agreedText, cleanOthers, otherLine, addPart, cardFor, cardPromises, lateBy } from "./public/sidebyside.js";
 import { openItems, readyQuestions, nextStepProblem } from "./public/timeline.js";
 import { liveTasks, taskOut, liveRecap, writeUpFill, keepTypedStep, carryAsks } from "./public/live.js";
 import { taskStage, byStage } from "./public/stages.js";
@@ -113,12 +113,18 @@ test("how they want to do it is for today only: in no note, figure or fill", () 
   assert.equal(independence(stepEvents(dee([note("a", "2026-12-08", { level: "try" })])), "2026-12-10", 8).done, 0);
 });
 
-test("guidance: nothing made up; missing and out of date say so; a saved note is not a report", () => {
-  const miss = guidanceHtml(undefined); assert.match(miss, /tel:999/); assert.match(miss, /has not added its guidance/); assert.match(miss, /supervisor or manager/);
-  const help = { guidance: { state: "ok", text: "Ring the duty line.\n<b>x</b>", contacts: [{ role: "Duty", name: "Made Up", phone: "0000 000" }] }, cards: [{ topic: "food", title: "Cook", pause: "Stop if hurt", state: "ok" }, { topic: "money", on: false }] };
-  const ok = guidanceHtml(help, { card: cardFor(help, "food") }); assert.match(ok, /Stop if hurt[^]*Ring the duty line[^]*&lt;b&gt;[^]*tel:0000000/);
-  assert.equal(cardFor(help, "money"), null);
-  assert.match(guidanceHtml({ guidance: { ...help.guidance, state: "outofdate" } }), /past its check date/);
-  assert.doesNotMatch(guidanceHtml({ guidance: { state: "ok", text: "x", link: "javascript:alert(1)" } }), /javascript/);
+test("a promise on a card they shared is asked about like any other, until a signed note says it is done", () => {
+  const cards = [{ id: "c-1", worker: [{ by: "Jo Bloggs", at: "2026-12-02T09:00:00Z", kind: "accept", text: "Ask when the kitchen is quiet", due: "2026-12-05" }, { by: "Jo Bloggs", at: "2026-12-03T09:00:00Z", kind: "suggest", text: "Try soup", due: "" }] }, { id: "c-2", worker: [{ by: "Jo Bloggs", at: "2026-12-03T09:00:00Z", kind: "update", text: "All sorted", due: "" }] }];
+  const list = cardPromises(cards, []), ours = promises([OPEN[0], ...list], "Dee", "Jo Bloggs");
+  assert.deepEqual(ours.map((x) => [x.i, x.kind, x.card, x.due]), [["cc-1", "worker", "c-1", "2026-12-05"]]);
+  const say = (saved) => cleanFollowUps(followUpsFrom([OPEN[0], ...list], saved)), row = (f) => [{ followUps: f }];
+  assert.deepEqual(cardPromises(cards, row(say({ "fu-scc-1": "done" }))), []);
+  assert.equal(cardPromises(cards, row(say({ "fu-scc-1": "open", "fu-dcc-1": "2026-12-20", "fu-rcc-1": "House meeting moved" })))[0].due, "2026-12-20");
+  assert.deepEqual(cardPromises(cards, [{ nextSteps: [{ text: "x", card: "c-1" }] }]), []);
+});
+
+test("guidance: only an approved card in date is used, and a saved note is never called a report", () => {
+  const cards = [{ topic: "food", state: "missing" }, { topic: "food", state: "outofdate" }, { topic: "money", state: "ok", on: false }, { topic: "appt", state: "ok", title: "A" }];
+  assert.deepEqual(["food", "money", "appt"].map((x) => cardFor({ cards }, x)?.title ?? null), [null, null, "A"]); assert.equal(cardFor(null, "food"), null);
   assert.match(readFileSync(new URL("./public/sbsview.js", import.meta.url), "utf8"), /Saving a session note does not report a concern/);
 });

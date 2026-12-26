@@ -44,13 +44,13 @@ export const mealWeek = {
   card: { art: art(`<circle cx="44" cy="50" r="28" fill="var(--c-teal-soft)"/><circle cx="44" cy="50" r="16" fill="var(--card)"/><path d="M80 22v52M74 22v14a6 6 0 0 0 12 0V22"/>`),
     line: "Plan cheap, simple meals for the week." },
   words: /food|meal|cook|shopping|hungry|diet|eat/i,
-  init: () => ({ days: ["", "", "", "", "", "", ""], own: [], have: [], extra: [], budget: "", svc: "", printed: false, actions: [] }),
+  init: () => ({ days: ["", "", "", "", "", "", ""], own: [], have: [], extra: [], budget: "", when: "", busy: "", svc: "", printed: false, actions: [] }),
 
   view(s, ctx = {}) {
     const sh = shopping(s), bud = pence(s.budget), swap = bud && sh.total > bud ? cheapSwap(s) : null, svcs = fitting(ctx.services, "food"), svc = svcs.find((x) => x.id === s.svc);
     const opts = [...MEALS.map(([id, w]) => [id, w]), ...s.own.map((w, i) => [`own${i}`, w])];
     return `<div tabindex="-1" class="fl fl-meals">
-      <p class="fl-lead">Pick a meal for 3 to 5 days, or the whole week. The shopping list makes itself. Leftovers count as a meal.</p>
+      <p class="fl-lead">Pick as many days as you like. One is fine. The shopping list makes itself. Leftovers count as a meal.</p>
       <section class="fl-next" aria-labelledby="ml-money"><h2 id="ml-money">Your food money this week</h2>
         ${chips("bud", BUDGETS, bud === null ? "" : String(bud), "Food money this week")}
         ${field("ml-budget", "Or type your own amount", s.budget, 'maxlength="10" inputmode="decimal" placeholder="e.g. £25"')}
@@ -61,6 +61,8 @@ export const mealWeek = {
         <p class="muted fl-small">Prices are examples: made up, not real. Check in the shop.</p></section>
       <ul class="fl-days">${DAYS.map((d, i) => `<li class="fl-day"><label class="label" for="ml-${i}">${d}</label>
         <select id="ml-${i}"><option value="">Choose a meal</option>${opts.map(([id, w]) => `<option value="${esc(id)}"${s.days[i] === id ? " selected" : ""}>${esc(w)}</option>`).join("")}</select></li>`).join("")}</ul>
+      ${s.days.some(Boolean) ? `${field("ml-when", "A good time to use the kitchen (if you want)", s.when ?? "", 'maxlength="60" placeholder="e.g. Before 5pm, when it is quiet"')}
+        ${field("ml-busy", "If the kitchen is busy, I will… (if you want)", s.busy ?? "", 'maxlength="80" placeholder="e.g. Have beans on toast and cook tomorrow"')}` : ""}
       <details class="fl-add"><summary>Add a meal you like</summary>
         ${field("ml-own", "Meal name", "", 'maxlength="40" data-enter="addown" placeholder="e.g. Sausage and mash"')}<button type="button" class="btn ghost" data-k="addown" data-v="">Add the meal</button>
         ${field("ml-extra", "Something to buy for it", "", 'maxlength="40" data-enter="addextra" placeholder="e.g. Sausages"')}<button type="button" class="btn ghost" data-k="addextra" data-v="">Add to the list</button></details>
@@ -93,10 +95,11 @@ export const mealWeek = {
     if (k === "bud") { if (!BUDGETS.some(([b]) => b === v)) return; return (s.budget = s.budget === gbp(Number(v)) ? "" : gbp(Number(v))), true; }
     if (k === "swap") { const w = cheapSwap(s); if (!w || String(w.i) !== v) return; s.days[w.i] = w.to; (s.swaps ??= []).push(`${w.from} to ${w.toName}`); return `Swapped. Saves about ${gbp(w.save)}.`; }
     if (k === "ml-budget") { if (v && pence(v) === null) return "Type the amount like £25, or leave it blank."; return (s.budget = v ? gbp(pence(v)) : ""), true; }
+    if (k === "ml-when" || k === "ml-busy") { const t = clean(v, k === "ml-when" ? 60 : 80); if (t === null) return REFUSED; return (s[k.slice(3)] = t), true; }
     if (k === "svc") { if (!fitting(ctx.services, "food").some((x) => x.id === v)) return; return (s.svc = s.svc === v ? "" : v), true; }
     if (k === "print") {
       const sh = shopping(s);
-      printOut("My meal week", `<h1>My meal week</h1><ul>${DAYS.map((d, n) => `<li><b>${d}:</b> ${esc(meal(s.days[n], s)?.[1] ?? "–")}</li>`).join("")}</ul>
+      printOut("My meal week", `<h1>My meal week</h1><ul>${DAYS.map((d, n) => `<li><b>${d}:</b> ${esc(meal(s.days[n], s)?.[1] ?? "–")}</li>`).join("")}</ul>${s.when ? `<p><b>Kitchen time:</b> ${esc(s.when)}</p>` : ""}${s.busy ? `<p><b>If the kitchen is busy, I will:</b> ${esc(s.busy)}</p>` : ""}
         <h2>Shopping list</h2><ul>${[...sh.buy.map(([, w]) => w), ...sh.extra].map((w) => `<li>☐ ${esc(w)}</li>`).join("")}</ul><p>Example prices only. Check in the shop.</p>`);
       return (s.printed = true), "Printing. Choose Save as PDF to keep it on your phone.";
     }
@@ -105,6 +108,8 @@ export const mealWeek = {
   lines(s) {
     const out = [], ref = "meal-week", planned = DAYS.map((d, i) => [d, meal(s.days[i], s)?.[1]]).filter(([, m]) => m), sh = shopping(s);
     if (planned.length) out.push({ text: `Meal plan: ${planned.map(([d, m]) => `${d} ${lc(m)}`).join("; ")}.`, who: "tenant", ref });
+    if (s.when) out.push({ text: `Kitchen time that suits them, their words: "${s.when}".`, who: "tenant", ref });
+    if (s.busy) out.push({ text: `Backup if the kitchen is busy, their words: "${s.busy}".`, who: "tenant", ref });
     const buy = [...sh.buy.map(([, w]) => lc(w)), ...sh.extra];
     if (buy.length) out.push({ text: `Shopping list (example prices only, not checked in a shop): ${list(buy)}.`, who: "both", ref });
     if (s.budget) out.push({ text: `Food money for the week, their figure: ${s.budget}. Example list about ${gbp(sh.total)}: ${sh.total > (pence(s.budget) ?? 0) ? "over" : "within"} it.`, who: "tenant", ref });
@@ -114,8 +119,8 @@ export const mealWeek = {
   },
   nextUp(s) {
     const n = s.days.filter(Boolean).length, bud = pence(s.budget);
-    if (n >= 3 && bud && shopping(s).total > bud) return "Over the food money: try the cheap swap.";
-    if (n < 3) return `Pick a meal for ${DAYS[s.days.findIndex((d) => !d)]}.`;
+    if (n && bud && shopping(s).total > bud) return "Over the food money: try the cheap swap.";
+    if (!n) return "Pick a meal for any day you like.";
     return s.printed ? "Agree when to go shopping." : "Print or save the shopping list.";
   },
 };

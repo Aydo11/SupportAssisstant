@@ -2,8 +2,9 @@
 // Places come only from the admin Services directory (ctx.services); nothing is made up. Using a service is a contact
 // (or a referral, if the directory says the worker refers), so it stays drafted until the worker confirms it.
 import { esc, list, chips, pairs, art, actionBox, wireFlow } from "./kit.js";
+import { ownEnergy } from "../housing.js";
 
-const NEEDS = ["Food", "Toiletries", "Cleaning things", "Gas or electric top-up", "Phone credit", "Clothes", "Bedding", "Pots and pans"];
+const NEEDS = ["Food", "Toiletries", "Cleaning things", "Phone credit", "Clothes", "Bedding", "Pots and pans"];
 const WHEN = [["today", "Today"], ["week", "This week"], ["later", "Later"]];
 const FROM = [["shop", "A shop"], ["family", "Family or friends"], ["service", "A service"]];
 const ACCESS = ["I can collect it", "I need it delivered", "I need a lift", "I need ID or a letter", "Opening times are hard for me"];
@@ -24,7 +25,7 @@ export const essentials = {
     const svcs = fitting(ctx?.services);
     return `<div tabindex="-1" class="fl fl-ess">
       <h2>What do you need most?</h2><p class="muted">Pick up to three, most important first.</p>
-      ${chips("need", pairs(NEEDS), s.needs, "What you need most")}
+      ${chips("need", pairs([...NEEDS.slice(0, 3), ...(ownEnergy() ? [`${ownEnergy().replace(" and ", " or ")} top-up`] : []), ...NEEDS.slice(3)]), s.needs, "What you need most")}
       ${s.needs.length ? `<ol class="fl-tiles">${s.needs.map((n, i) => { const x = s.items[n] ?? {}, svc = svcs.find((y) => y.id === x.svc);
         return `<li class="fl-tile"><h3><span class="fl-num" aria-hidden="true">${i + 1}</span>${esc(n)}</h3>
           <div class="label">When?</div>${chips(`when:${n}`, WHEN, x.when ?? "", `${n}: when?`)}

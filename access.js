@@ -10,15 +10,22 @@ const LEADS = ["manager", "auditor", "admin"]; // the auditor is in-house: a man
 const AUDIT = ["manager", "auditor", "admin"];
 const READERS = ["worker", "manager", "auditor", "admin"]; // read whole files, notes included
 const PEOPLE = ["worker", "manager", "auditor", "agent", "admin"]; // see tenants' names
+const ANYONE = [...ALL, "tenant"], TENANT = ["tenant"]; // a tenant signed in to My Week: their own things only (tenant.js). ALL means all staff, never them
 
 // Every API route and the roles that may call it. A route missing here is refused (a test checks none is missing).
 // Which tenants they reach is decided separately by canSee.
 export const ROUTE_ROLES = {
-  "POST /api/login": ALL, "GET /api/setup": ALL, "POST /api/setup": ALL, "POST /api/logout": ALL, "GET /api/me": ALL, "POST /api/password": ALL,
+  "POST /api/login": ANYONE, "GET /api/setup": ALL, "POST /api/setup": ALL, "POST /api/logout": ANYONE, "GET /api/me": ANYONE, "POST /api/password": ANYONE,
+  // My Week: whose it is always comes from the session, never the request. Staff can't call these, and see only what was shared (GET /api/cards).
+  "GET /api/my/home": TENANT, "POST /api/my/prefs": TENANT, "POST /api/my/plan": TENANT, "POST /api/my/card": TENANT,
+  "GET /api/cards": READERS, "POST /api/cards": ["worker", "manager", "admin"], // support cards a tenant shared: the auditor reads, never replies
+  "GET /api/tenant-account": READERS, "POST /api/tenant-account": ["manager", "admin"], // a tenant's own sign-in
   "POST /api/login/code": ALL, "POST /api/twostep/start": ALL, "POST /api/twostep/confirm": ALL, "POST /api/twostep/off": ALL,
   "POST /api/staff-photo": ALL, "GET /api/staff-photos": ALL, "GET /api/staff-photo": ALL,
   "POST /api/account": ["admin"], "POST /api/staff": ["admin"], "GET /api/settings": ALL, "POST /api/settings": ["admin"], "GET /api/ai-costs": ["admin"],
   "GET /api/services": READERS, "POST /api/services": LEADS, // Settings → Services: managers (and the auditor, who has their rights) and admins; imports admins only (server.js)
+  "GET /api/support-links": [...ALL, "tenant"], "POST /api/support-links": LEADS, // the tenants' "Get support" page: anyone reads it, signed in or not (auth.js OPEN); changed by the people who change Services
+  "GET /api/session-help": READERS, "POST /api/session-help": ["manager", "admin"], // activity cards and safeguarding guidance (public/sessionlib.js): workers and the auditor read, managers and admins change
   "GET /api/staff": LEADS, "POST /api/assign": LEADS,
   "GET /api/staff/profile": ALL, // their own profile; managers their team; admins and auditors anyone (checked in server.js)
   "GET /api/residents": ALL, "GET /api/pickup": ["worker"], // filtered: the RSL gets an empty list
@@ -34,7 +41,7 @@ export const ROUTE_ROLES = {
   "POST /api/archive": LEADS, "POST /api/unarchive": LEADS,
   // The tenant's file: sessions, notes, proofs, plans, forms, photo, flags and AI help while writing.
   ...Object.fromEntries(["missed", "photo", "late-entry", "proofs", "agree", "files", "forms", "forms/confirm", "start", "session-end", "late-session", "paper-entry", "cancel-session", "typing", "typing/load", "welfare/draft", "welfare", "entry",
-    "plan", "swap", "handout", "guide", "prepare", "build-focus", "build-focus/deepen", "write", "draft/answer", "draft/extra", "elaborate", "tell", "suggest-steps", "suggested", "rms-steps", "rms-steps/suggest", "approve", "flags", "flags/resolve", "edit", "edit/apply", "edit/recheck", "risks/check", "risks/save", "risks/dismiss", "materials", "materials/make"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
+    "plan", "swap", "handout", "guide", "prepare", "prep/edit", "build-focus", "build-focus/deepen", "write", "draft/answer", "draft/extra", "elaborate", "tell", "suggest-steps", "suggested", "rms-steps", "rms-steps/suggest", "approve", "flags", "flags/resolve", "edit", "edit/apply", "edit/recheck", "risks/check", "risks/save", "risks/dismiss", "materials", "materials/make"].map((p) => [`POST /api/${p}`, FILE_WRITERS])),
   "POST /api/book": ["worker", "manager", "admin"], // book the next visit: the key worker, cover while their session is open, and the team's manager or an admin
   "POST /api/actions": READERS, // who may set, sign off or send back audit tasks: actionProblem
   "GET /api/proof-file": READERS, "GET /api/form-file": READERS, "GET /api/photo": READERS,
@@ -75,7 +82,7 @@ export const ROUTE_ROLES = {
 
 const ROLE_WORDS = { worker: "a support worker", manager: "a team manager", auditor: "an internal auditor", agent: "a managing agent", rsl: "the RSL", admin: "an admin" };
 // null when allowed, otherwise the plain reason.
-export const routeProblem = (me, route) => (ROUTE_ROLES[route]?.includes(me?.role) ? null : `You don't have access to this. It is not part of the job of ${ROLE_WORDS[me?.role] ?? "your role"}.`);
+export const routeProblem = (me, route) => (ROUTE_ROLES[route]?.includes(me?.role) ? null : me?.role === "tenant" ? "This part of Pathway is for staff." : `You don't have access to this. It is not part of the job of ${ROLE_WORDS[me?.role] ?? "your role"}.`);
 
 // The agent's organisation is on their staff row (org); properties name their managing agent.
 export const orgOf = (staff, name) => staff.find((s) => s.name === name)?.org ?? "";

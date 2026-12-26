@@ -1779,6 +1779,15 @@ input[type=file]:not(.drop input)::file-selector-button:hover{filter:brightness(
 .gd-fold>summary h2{margin:0}
 .gd-safe .brief{padding-left:18px}
 .svc-links{gap:8px;flex-wrap:wrap;margin:6px 0}
+/* Safeguarding guidance and session activities (sessionlib.js, sessionlibview.js) */
+.sl-guide{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}.sl-guide a:not(.btn){display:inline-flex;align-items:center}.sl-guide .alert a[href="tel:999"]:not(.btn),.sl-guide a:not(.btn){min-height:50px}
+.sl-warn{border:1px solid var(--amber-line);border-radius:10px;padding:12px 14px;background:var(--amber-soft);color:var(--amber-ink)}
+.sl-who{list-style:none;margin:0;padding:0;display:grid}.sl-who li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 0;border-top:1px solid var(--line)}.sl-who li:first-child{border-top:0;padding-top:0}
+.sl-text{white-space:pre-line}
+.sl-card{margin:0;display:grid;gap:2px}.sl-card dt{font-weight:600;margin-top:10px}.sl-card dd{margin:0}.sl-card ul{margin:0;padding-left:20px}
+.sl-row{overflow-wrap:anywhere}.sl-row .pill{white-space:normal}.rc-settings .rc-side li>.sl-row{padding:4px 16px;gap:0}.rc-settings .rc-side li>.sl-row[open]{padding-bottom:16px}.rc-settings .rc-side li>.sl-row>summary{margin:0}.sl-row>.sl-form{margin-top:12px}.sl-sum{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;flex:1;min-width:0}
+.sl-form fieldset{border:1px solid var(--line);border-radius:10px;padding:12px}.sl-form textarea{field-sizing:content}.sl-form [aria-invalid]{border-color:var(--red)}
+:is(.sl-guide,#guidance-card,#acts-card) :is(.btn,summary){min-height:50px} /* phones draw the page at .88: 50px is 44px there */
 .sv-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
 .sv-name{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .gd-why{font-size:.92em;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,var(--c-sky,var(--brand)) 8%,var(--card))}
@@ -2542,7 +2551,8 @@ body:has(.asst-fab[hidden]) .lv-ai{display:none}
 .act .btn{background:var(--btn);border-radius:var(--radius);font-weight:600;min-height:48px}.act .btn:hover{background:var(--btn-hover)}.act .btn.ghost{background:var(--card);color:var(--ink);border-color:var(--line-strong)}
 .act h1{font:700 clamp(28px,5vw,34px)/1.15 var(--font);letter-spacing:-.025em}.act h2{font:650 21px/1.3 var(--font);letter-spacing:-.015em}.act h3{font:650 20px/1.3 var(--font)}
 .act-in{font-size:18px;line-height:1.5}.act-lead{font-size:18px}
-.act[data-size="1"] .act-in{zoom:1.12}.act[data-size="2"] .act-in{zoom:1.25}
+.act[data-size="1"] .act-in{zoom:1.12!important}.act[data-size="2"] .act-in{zoom:1.25!important}/* over the phone rule above, which makes everything 12% smaller */
+@media (max-width:599px){.act[data-size="1"] .act-in{zoom:1!important}.act[data-size="2"] .act-in{zoom:1.12!important}}
 .act .art .a{fill:var(--acc-soft)}
 /* Help, Pause and Talk it through: one row, always in the same place */
 .act-head{position:sticky;top:0;z-index:4;background:var(--bg)}.act-head .act-top{position:static}
