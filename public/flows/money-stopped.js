@@ -30,8 +30,8 @@ export const moneyStopped = {
       return `<li class="fl-step"><h3>${esc(w)}</h3>${k === "food" || k === "advice" ? svcChips(`svc:${k}`, pool, s.svc[k], `${w}: which service?`) : ""}
         ${actionBox(`act-${k}`, { what: `${w}${svc ? ` (${svc.name})` : ""}`, kind: k === "food" && svc && !svc.refer?.includes("worker") ? "contact" : kind, who: k === "food" ? "both" : "tenant" })}</li>`; };
     return `<div tabindex="-1" class="fl fl-stopped">
-      <section class="fl-next" aria-labelledby="ms-food-h"><h2 id="ms-food-h">First: do you have food and gas or electric for today?</h2>
-        ${chips("food", YN, s.food, "Food and gas or electric for today?")}
+      <section class="fl-next" aria-labelledby="ms-food-h"><h2 id="ms-food-h">First: do you have food, heating and light for today?</h2>
+        ${chips("food", YN, s.food, "Food, heating and light for today?")}
         ${s.food && s.food !== "yes" ? '<p class="fl-small"><b>Let\'s sort that today.</b> Tap "Get food for today" in the next steps below.</p>' : ""}</section>
       <h2>Which money stopped?</h2>${chips("which", pairs(WHICH), s.which, "Which money stopped?")}
       ${field("ms-since", "When did it stop? (if you know)", s.since, 'type="date"')}
@@ -67,7 +67,7 @@ export const moneyStopped = {
   wire(root, s, ctx) { wireFlow(root, moneyStopped, s, ctx); },
   lines(s) {
     const out = [];
-    if (s.food) out.push({ text: `Food and gas or electric for today: ${s.food === "yes" ? "has some" : s.food === "no" ? "has none" : "not sure"}.`, who: "tenant", ref: "money-stopped" });
+    if (s.food) out.push({ text: `Food, heating and light for today: ${s.food === "yes" ? "has some" : s.food === "no" ? "has none" : "not sure"}.`, who: "tenant", ref: "money-stopped" });
     if (s.which?.length || s.since) out.push({ text: `Money that stopped: ${s.which?.length ? list(s.which) : "not said"}${s.since ? ` (from ${ukDay(s.since)})` : ""}.`, who: "tenant", ref: "money-stopped" });
     if (s.events?.length) out.push({ text: `What happened, in their order: ${s.events.map(fromI).join(", then ")}.`, who: "tenant", ref: "money-stopped" });
     if (s.words) out.push({ text: `In their words: "${s.words}".`, who: "tenant", ref: "money-stopped" });
@@ -76,7 +76,7 @@ export const moneyStopped = {
     return [...out, ...draftLines(s, "money-stopped")];
   },
   nextUp(s) {
-    if (!s.food) return "Check there is food and gas or electric for today.";
+    if (!s.food) return "Check there is food, heating and light for today.";
     if (s.food !== "yes" && !(s.actions ?? []).some((a) => /food/i.test(a.what))) return "Sort food for today first.";
     if (!s.which.length) return "Say which money stopped.";
     if (!s.events.length) return "Put what happened in order.";

@@ -518,7 +518,7 @@ const mocks = {
     whyThisFocus: "Highest risk score, and last session's next step was to check the budget.",
     questions: JSON.parse(ctx.match(/^LAST SESSION ANALYSIS \(AI, unconfirmed\): (\{.*\})$/m)?.[1] ?? "null")?.questions ?? [
       { text: "Last week we wrote a budget. Did it last the whole week?", forRisk: "Money 7" },
-      { text: "Has this week's rent and service charge gone out?", forRisk: "Money 7" },
+      { text: "Has this week's service charge gone out?", forRisk: "Money 7" },
       { text: "In your own words, how do you feel about money this week?", forRisk: "Money 7" },
       { text: "How has your mood been this week?", forRisk: "Mental health 6" },
     ],

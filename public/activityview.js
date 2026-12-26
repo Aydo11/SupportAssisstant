@@ -51,7 +51,7 @@ const AREA = { budget: "money", bills: "money", essentials: "money", job: "jobs"
   drugs: "well", alcohol: "well", wellbeing: "well", community: "well", routine: "well",
   "bills-sort": "money", "letter-urgent": "money", interview: "jobs", "meal-week": "well" }; // practice games: money, work, food and health
 const artOf = (k) => (k === "wellbeing" ? ART.week : FLOWS[k]?.card?.art ?? artFor(k));
-const PH = { budget: "e.g. Pay the gas bill on Friday", job: "e.g. Ask about the hours for the café job", drugs: "e.g. Go to the drop-in on Thursday", alcohol: "e.g. Ring the alcohol service on Monday", talk: "e.g. Ring the council about my bus pass", own: "e.g. Bring the letter next week" };
+const PH = { budget: "e.g. Pay my service charge on Friday", job: "e.g. Ask about the hours for the café job", drugs: "e.g. Go to the drop-in on Thursday", alcohol: "e.g. Ring the alcohol service on Monday", talk: "e.g. Ring the council about my bus pass", own: "e.g. Bring the letter next week" };
 // The small picture on a money card, from its name.
 const tileArt = (label) => ART[/rent|house|service charge|council tax/i.test(label) ? "houses" : /food|shop|grocer/i.test(label) ? "basket" : /phone|mobile|internet|wifi/i.test(label) ? "phone"
   : /gas|electric|water|bill|tv|licen/i.test(label) ? "envelope" : /debt|loan|arrear|fine/i.test(label) ? "note" : "wallet"];

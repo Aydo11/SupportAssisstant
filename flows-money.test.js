@@ -68,7 +68,7 @@ test("Am I getting what I'm owed? lists benefits to ask about, never a decision 
 
 test("My money stopped puts food first, keeps the order, and only states a checked date", () => {
   const f = F["money-stopped"], s = f.init();
-  assert.equal(f.nextUp(s), "Check there is food and gas or electric for today.");
+  assert.equal(f.nextUp(s), "Check there is food, heating and light for today.");
   tap(f, s, "food", "no");
   assert.deepEqual(s.steps, ["food"]);
   assert.match(f.view(s, ctx()), /Elm Pantry/);
@@ -81,7 +81,7 @@ test("My money stopped puts food first, keeps the order, and only states a check
   tap(f, s, "checked");
   tap(f, s, "step", "again");
   assert.deepEqual(texts(f, s), [
-    "Food and gas or electric for today: has none.",
+    "Food, heating and light for today: has none.",
     "Money that stopped: Universal Credit (from Mon 7 Dec).",
     "What happened, in their order: got a letter, then the money just didn't come.",
     "In their words: \"They said I missed a call but my phone was off\".",

@@ -81,6 +81,7 @@ import { formCodesCard } from "/formsettings.js";
 import { rmsStepsCard } from "/rmssteps.js";
 import { servicesCard, guideCard, materialLine, personCard } from "/guideview.js";
 import { supportLinksCard } from "/supportview.js";
+import { setHousing, COVERS } from "/housing.js";
 import { sessionHelpCards } from "/sessionlibview.js";
 import { SESSION_TYPES } from "/guide.js";
 import { hardVisit, offerHtml } from "/debrief.js"; // an offer of help after a hard visit
@@ -123,7 +124,7 @@ const keepsCopy = () => user().role === "worker"; // never a manager's, auditor'
 // A second tap while the same thing is still being saved waits for the first: on a slow signal it used to be saved twice.
 const saving = new Map();
 function api(path, body) {
-  if (!body) return callApi(path);
+  if (!body) return callApi(path).then((d) => { if (path.startsWith("/api/residents")) setHousing(d?.[0]?.housing); return d; }); // from the server or this phone's copy
   const key = path + JSON.stringify(body);
   if (!saving.has(key)) saving.set(key, callApi(path, body).finally(() => saving.delete(key)));
   return saving.get(key);
@@ -2902,6 +2903,9 @@ async function settingsPage() {
   <form class="card" id="live-set"><h2>Live transcript in sessions</h2><div class="muted">Off unless you turn it on. When on, a worker can turn the conversation into text during a session, only after the tenant and the worker each tick that they agree. Pathway's own voice tool does the listening on the worker's phone or laptop, so the sound stays on that device. A worker who picks Browser voice in their Settings uses the browser's speech service instead, and audio may then go online. Only what the worker keeps goes in the note.</div>
     <div class="alert">Data protection: do not use this for real tenants until the DPIA for live transcription is signed off. Practice and demo records only.</div>
     <label class="tick"><input type="checkbox" id="c-live"${set.liveTranscript ? " checked" : ""}> Allow live transcripts</label><div class="row"><button class="btn">Save</button></div></form>
+  <form class="card" id="home-set"><h2>What tenants pay for their home</h2><div class="muted">Used in budget sheets, money games, My Week and the AI. Anything ticked is never shown as a separate bill.</div>
+    <label for="c-home">What you call it</label><input id="c-home" maxlength="40" value="${esc(set.housing.label)}">
+    <div class="label">It covers</div>${COVERS.map((k) => `<label class="tick"><input type="checkbox" name="c-cover" value="${k}"${set.housing.includes.includes(k) ? " checked" : ""}> ${k[0].toUpperCase()}${k.slice(1)}</label>`).join("")}<div class="row"><button class="btn">Save</button></div></form>
   <form class="card" id="tenant-set"><h2>Tenant sign-in</h2><div class="muted">Lets tenants sign in to My Week, to plan their week and share cards with their worker. A manager or admin makes each sign-in on the resident's page. Turning it off signs every tenant out. What they saved is kept.</div>
     <div class="alert">Data protection: do not turn this on for real tenants until the DPIA is signed off. Demo records only.</div>
     <label class="tick"><input type="checkbox" id="c-tenant"${set.tenantSignIn ? " checked" : ""}> Allow tenant sign-in</label><div class="row"><button class="btn">Save</button></div></form>
@@ -2934,6 +2938,11 @@ async function settingsPage() {
   app.querySelector("#live-set").onsubmit = async (e) => {
     e.preventDefault();
     try { await api("/api/settings", { liveTranscript: app.querySelector("#c-live").checked }); toast("Saved"); } catch (err) { fail(err); }
+  };
+  app.querySelector("#home-set").onsubmit = async (e) => {
+    e.preventDefault();
+    const housing = { label: app.querySelector("#c-home").value, includes: [...app.querySelectorAll('[name="c-cover"]:checked')].map((x) => x.value) };
+    try { await api("/api/settings", { housing }); setHousing(housing); toast("Saved"); } catch (err) { fail(err); }
   };
   app.querySelector("#tenant-set").onsubmit = async (e) => {
     e.preventDefault();

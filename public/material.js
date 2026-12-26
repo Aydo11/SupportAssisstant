@@ -4,6 +4,7 @@
 // checkMaterial keeps the template's shape and takes out any phone number or web address that is not in the Services directory.
 // Pure: no files, no network. Used by the server, the page and the tests.
 import { cleanText } from "./guide.js";
+import { homeBills, ownEnergy } from "./housing.js";
 import { personalise, howTo } from "./personal.js";
 
 export const BLOCK_TYPES = ["checklist", "table", "lines", "bring", "questions", "service", "means"];
@@ -19,12 +20,14 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 // What the file says about money: the names of income and bills it mentions, and an amount only where the file gives one.
 const INCOME = [["Universal Credit", /universal credit|\buc\b/i], ["Housing Benefit", /housing benefit/i], ["PIP", /\bpip\b/i], ["ESA", /\besa\b/i], ["Child Benefit", /child benefit/i], ["Pension", /pension/i], ["Wages", /\b(wages|salary|part-time job|full-time job)\b/i]];
-const BILLS = [["Rent and service charge", /./], ["Gas and electric", /./], ["Phone", /./], ["Food", /./], ["Travel", /./], ["Rent arrears", /arrear/i], ["Debts and loans", /\b(debts?|loans?|owes?)\b/i]];
+const BILLS = [["Phone", /./], ["Food", /./], ["Travel", /./], ["Rent arrears", /arrear/i], ["Debts and loans", /\b(debts?|loans?|owes?)\b/i]];
+// The home comes first, by the provider's own name for it (housing.js), and energy only when they pay it themselves.
+const billRows = () => [...homeBills().map((n) => [n, /./]), ...BILLS];
 const amount = (text, name) => text.match(new RegExp(`${name.split(" ")[0]}[^.£]{0,40}(£\\s?\\d+(?:\\.\\d\\d)?(?:\\s?(?:a|per|each)\\s(?:week|month|fortnight))?)`, "i"))?.[1] ?? "";
 // asked: the worker's own request ("a budget using his UC and rent"). It may add a row's name, never an amount: amounts only from the file.
 export function moneyFromFile(text = "", asked = "") {
   const t = String(text), a = String(asked), has = (re) => re.test(t) || re.test(a);
-  return { income: INCOME.filter(([, re]) => has(re)).map(([n]) => [n, amount(t, n)]), bills: BILLS.filter(([, re]) => has(re)).map(([n]) => [n, amount(t, n)]) };
+  return { income: INCOME.filter(([, re]) => has(re)).map(([n]) => [n, amount(t, n)]), bills: billRows().filter(([, re]) => has(re)).map(([n]) => [n, amount(t, n)]) };
 }
 
 // Each kind: its name and its template. f: { first, goal, last, file, serviceId }.
@@ -33,10 +36,10 @@ export const KINDS = {
     return { title: `${f.first}'s weekly budget`, intro: "Write down the money that comes in and the money that goes out. Check with letters or the bank app.",
       blocks: [T("Money in", ["What", "How much"], [...m.income, ...empty(m.income.length ? 1 : 3, 2)]), T("Money out", ["What", "How much"], [...m.bills, ...empty(2, 2)]),
         Ln("Totals", ["Money in each week: £", "Money out each week: £", "Left over each week: £"]),
-        M("What this means", "If more goes out than comes in, pay the most important bills first: rent, council tax, gas and electric. Then we look for help together.")] }; } },
+        M("What this means", `If more goes out than comes in, pay the most important bills first: ${[...homeBills(), "Council tax"].map((x) => x.toLowerCase()).join(", ")}. Then we look for help together.`)] }; } },
   bills: { name: "Bill priority list", make: (f) => ({ title: "Which bills to pay first", intro: "Some bills matter more than others. Pay these first, even if it is a small amount.",
-    blocks: [M("What this means", "If you don't pay the first ones, you could lose your home, your gas and electric, or have to go to court."),
-      T("Pay these first", ["Bill", "Who to", "How much I owe", "Paid?"], [["Rent and service charge", "", "", ""], ["Council tax", "", "", ""], ["Gas and electric", "", "", ""], ["Court fines", "", "", ""]]),
+    blocks: [M("What this means", `If you don't pay the first ones, you could lose your home${ownEnergy() ? `, your ${ownEnergy().toLowerCase()},` : ""} or have to go to court.`),
+      T("Pay these first", ["Bill", "Who to", "How much I owe", "Paid?"], [...homeBills(), "Council tax", "Court fines"].map((n) => [n, "", "", ""])),
       T("Then these", ["Bill", "Who to", "How much I owe", "Paid?"], [["Phone and internet", "", "", ""], ["Credit cards and catalogues", "", "", ""], ["Money owed to friends or family", "", "", ""]]),
       Q("Questions to ask", ["Can I pay a smaller amount each week?", "Can you stop extra charges while I get help?"]), S(f.serviceId)] }) },
   gpReg: { name: "GP registration checklist", make: (f) => ({ title: "Register with a GP", intro: "A GP is your local doctor. Anyone can register with one.",
@@ -107,7 +110,7 @@ export const KINDS = {
   readBill: { name: "Reading a bill", make: (f) => ({ title: "What this bill says", intro: "Read the bill together, then fill this in.",
     blocks: [Ln("The bill", ["Who it is from:", "Account number:", "How much:", "Pay by:", "Is it an estimate? (yes or no)"]),
       C("Ask about a cheaper bill", ["Council tax reduction (on a low income or benefits)", "Single person discount (if I live alone)", "A payment plan I can afford", "A cheaper tariff or help scheme from the supplier"]),
-      M("What this means", "Council tax, gas and electric are priority bills. If you can't pay, tell them early and ask for a payment plan. Look at your budget too."), S(f.serviceId)] }) },
+      M("What this means", "Council tax is a priority bill. So are gas and electric, if you pay for those yourself. If you can't pay, tell them early and ask for a payment plan. Look at your budget too."), S(f.serviceId)] }) },
   enrol: { name: "Ready to enrol", make: (f) => ({ title: "Ready to start my course", intro: "What to sort out before you enrol.",
     blocks: [Ln("My course", ["Course:", "Where:", "Start date:", "Enrolment day:"]), B("What to bring to enrol", ["ID", "Proof of address", "Benefit letter (the course may be free)", "Any certificates"]),
       C("Before the start date", ["Plan the journey", "Ask about a maths and English check", "Ask about help with costs (books, travel)"]), Q("Questions to ask the college", ["Is it free for me?", "What days and times is it?", "Is there help if I find reading or writing hard?"]), S(f.serviceId)] }) },

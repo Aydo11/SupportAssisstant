@@ -52,6 +52,7 @@ test("without the AI a worry still alerts the manager, and the note can't be sig
   assert.equal(w.status, 200, JSON.stringify(w.json));
   assert.ok((await alex()).flags.some((f) => f.noteId === "draft" && f.type === "safeguarding" && f.source === "pattern" && f.text === "end my life"), "the rule check raised it with no AI");
   assert.equal(w.json.audit.rag, "AMBER", JSON.stringify(w.json.audit.fixBeforeApproval)); // so only the worry stops it
+  for (let i = 0; i < w.json.suggested.length; i++) await call("/api/suggested", { id: "alex", i, action: "remove" }); // the check-in it offers is answered first
   const no = await sign();
   assert.equal(no.status, 400); assert.match(no.json.error, /worr|concern|safe|end my life/i);
 });

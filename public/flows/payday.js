@@ -7,6 +7,7 @@
 // Saved with the money board: act.data.budget.game = { on, as: "mine"|"practice", mine, practice }.
 import { esc, list, clean, tap, taps } from "./kit.js";
 import { pence } from "./debts.js";
+import { homeBills } from "../housing.js";
 
 export const OUT = "out"; // can't fit it in
 const gbp = (p) => `${p < 0 ? "-" : ""}£${Math.floor(Math.abs(p) / 100).toLocaleString("en-GB")}${p % 100 ? `.${String(Math.abs(p) % 100).padStart(2, "0")}` : ""}`;
@@ -19,7 +20,7 @@ export const SURPRISES = [
   { id: "mate", what: "A mate asks to borrow £20.", art: "Money", ways: [["Lend £20", -2000, "Kind. You agree when you'll get it back.", "mateback"], ["Lend £5", -500, "A smaller amount is fine too.", "matefive"], ["Say not this time", 0, "It's OK to say no.", "matetea"]] },
   { id: "fridge", what: "The fridge is nearly empty.", art: "Food", ways: [["Do a big shop", -2500, "Food comes first.", "leftovers"], ["Get a few bits", -1000, "That keeps you going.", "morefood"], ["Ask about help with food", 0, "Good to ask. Your worker can look with you."]] },
   { id: "washer", what: "The washing machine breaks.", art: "Bill", ways: [["Report it today", 0, "The sooner it's reported, the better.", "mended"], ["Use the launderette", -800, "Clean clothes, sorted.", "stillbroken"], ["Wash a few things by hand", 0, "That works for now.", "stillbroken"]] },
-  { id: "cold", what: "It gets really cold.", art: "Gas", ways: [["Put the heating on more", -1000, "Keeping warm matters.", "meter"], ["Warm one room", -500, "One warm room helps."], ["Ask about help with heating", 0, "Good to ask. Your worker can look with you."]] },
+  { id: "cold", what: "It gets really cold.", art: "Money", ways: [["Buy a warm blanket", -1000, "Keeping warm matters."], ["Put on another layer", 0, "That helps too."], ["Ask staff about the heating", 0, "Good to ask. Your worker can look with you."]] },
   { id: "refund", what: "A shop gives you £10 back.", art: "Money", ways: [["Put it in the pot", 1000, "That gives you a bit more room."], ["Have something nice", 0, "You're allowed a treat."]] },
   { id: "birthday", what: "It's a friend's birthday.", art: "Money", ways: [["Buy a card and a cake", -800, "A nice thing to do.", "cake"], ["Make a card", 0, "They'll like that.", "cake"]] },
   { id: "shoes", what: "Your shoes let the rain in.", art: "Money", ways: [["Buy a new pair", -2000, "Dry feet matter."], ["Try a charity shop", -600, "Good places to look."], ["Wait until payday", 0, "That can work too.", "wetfeet"]] },
@@ -35,7 +36,6 @@ export const NEXT_UP = [
   { id: "morefood", what: "The food is running low again.", art: "Food", ways: [["Do a proper shop", -2000, "Food comes first."], ["Get what you need for now", -1000, "That keeps you going."], ["Ask about help with food", 0, "Good to ask. Your worker can look with you."]] },
   { id: "mended", what: "Someone is coming to look at the washing machine.", art: "Bill", ways: [["Be in when they come", 0, "It works again."], ["Ask for another day", 0, "That's fine. It gets done."]] },
   { id: "stillbroken", what: "The washing machine is still broken.", art: "Bill", ways: [["Report it now", 0, "Good. It's on their list."], ["Use the launderette", -800, "Clean clothes. You can still report it."]] },
-  { id: "meter", what: "The heating used more than you thought.", art: "Gas", ways: [["Put £10 on it", -1000, "You stay warm."], ["Ask about help with heating", 0, "Good to ask. Your worker can look with you."]] },
   { id: "cake", what: "Your friend says thank you, with cake.", art: "Food", ways: [["Enjoy it", 0, "Lovely."], ["Save some for later", 0, "Future you says thanks."]] },
   { id: "wetfeet", what: "It rains all week. Your feet get wet.", art: "Money", ways: [["Get some shoes from a charity shop", -600, "Dry feet matter."], ["Buy a new pair", -2000, "Dry feet matter."], ["Borrow some boots", 0, "Good idea."]] },
   { id: "missed", what: "You missed a call. It might matter.", art: "Phone", ways: [["Top up and ring back", -1000, "Sorted. It was worth a call."], ["Ask your worker to help you ring", 0, "Good to ask."]] },
@@ -44,10 +44,10 @@ const eventOf = (id) => SURPRISES.find((e) => e.id === id) ?? NEXT_UP.find((e) =
 // What they'd like to do for real. [id, words on the button, the action it could become ("" = none)]
 export const CHANGES = [["keep", "Keep it as it is", ""], ["first", "Pay bills first", "Pay my bills first, as soon as my money comes in"], ["back", "Keep a bit back for surprises", "Keep a bit of money back for surprises"],
   ["help", "Ask for help with a bill", "Ask for help with a bill"], ["no", "Say no to lending", "Say no when I can't lend money"]];
-const COMMON = ["Food", "Rent", "Gas and electric", "Phone", "Travel"];
+const common = () => ["Food", ...homeBills(), "Phone", "Travel"];
 const WEEKS = [["1", "1 week"], ["2", "2 weeks"], ["3", "3 weeks"], ["4", "4 weeks"]];
 export const PRETEND = "Ash";
-const practiceGo = (n = 0) => ({ step: "play", pot: 28000, weeks: 3, n, round: 0, ev: [], change: [], own: "", items: [["rent", "Rent top-up", 4000], ["energy", "Gas and electric", 4000], ["food", "Food", 9000], ["phone", "Phone", 1500], ["bus", "Bus fares", 2400], ["nice", "Something nice", 1500]].map(([id, label, p]) => ({ id, label, p, at: "" })) });
+const practiceGo = (n = 0) => ({ step: "play", pot: 28000, weeks: 3, n, round: 0, ev: [], change: [], own: "", items: [["rent", "Service charge", 4000], ["fine", "Court fine", 4000], ["food", "Food", 9000], ["phone", "Phone", 1500], ["bus", "Bus fares", 2400], ["nice", "Something nice", 1500]].map(([id, label, p]) => ({ id, label, p, at: "" })) });
 
 // ---------- The rules (pence are whole numbers, so the pot always adds up) ----------
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -200,7 +200,7 @@ export function view(d, ui) {
   return `<section class="gm gm-pay" id="act-game" tabindex="-1" aria-label="Make it to payday">${body}</section>`;
 }
 function setupView(d, g, fx) {
-  const free = COMMON.filter((w) => !g.items.some((x) => x.label.toLowerCase() === w.toLowerCase())), l = live(d);
+  const free = common().filter((w) => !g.items.some((x) => x.label.toLowerCase() === w.toLowerCase())), l = live(d);
   return `${tagLine(tagOf("mine"))}<div class="pd-scene small${l.low ? " low" : ""}">${jar({ pot: 100 }, l.to * 100)}<div class="pd-now"><h2 tabindex="-1" data-focus>Fill the pot</h2><b class="pd-live" id="pd-live">${esc(l.words)}</b></div></div>
     <div class="act-f"><label class="label" for="g-pot">Money you have until payday</label><span class="gm-money"><span aria-hidden="true">£</span><input id="g-pot" inputmode="decimal" autocomplete="off" maxlength="10" value="${esc(g.potText)}" data-enter="gamego"></span></div>
     <div class="label" id="pd-when">When is payday?</div>${taps("weeks", WEEKS, String(g.weeks), "When is payday?")}

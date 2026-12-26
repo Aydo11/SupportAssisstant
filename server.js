@@ -45,6 +45,7 @@ import { certChoices } from "./public/growthplus.js";
 import { checkSort } from "./sort.js";
 import { checkPack, detector, wordsIn, marks, setFor, SURE } from "./formpack.js";
 import { readFile as readSheet, autoMatch, takeSuggestions, columnsForAi, examples, checkRows, FIELDS, KINDS, norm, toDate, textFrom } from "./sheetimport.js";
+import { setHousing, cleanHousing, homeLine } from "./public/housing.js";
 import { SEED as SUPPORT_SEED, editLinks } from "./public/supportlinks.js";
 import { SEED_CARDS, NO_GUIDANCE, CARD_MAX, DEMO_ON_CALL, demoGuidance, cleanCard, cleanGuidance, stateOf } from "./public/sessionlib.js";
 import { SEED as SERVICE_SEED, cleanService, pickServices, topicOf, makeGuide, checkGuide, fallbackGuide, personFacts, clip, AREAS as SERVICE_AREAS, SESSION_TYPES, sessionType as visitType, TOPICS } from "./public/guide.js";
@@ -223,7 +224,9 @@ store._guidance ??= { ...NO_GUIDANCE };
 const CASELOAD_TARGET = 20, caseloadTarget = () => store._settings.caseloadTarget ?? CASELOAD_TARGET, targetFor = (s) => s?.caseload ?? caseloadTarget();
 // signWithinMins (Settings): new sessions get it, and each file carries it so Get ready can say it with no signal.
 const SIGN_DEFAULT = SESSION_RULES.signWithinMins;
-const setContact = () => { SESSION_RULES.signWithinMins = store._settings.signWithinMins ?? SIGN_DEFAULT; residents.forEach((r) => { r.contactDays = store._settings.contactDays; r.signWithinMins = SESSION_RULES.signWithinMins; r.checkMode = checkMode(); }); };
+const setContact = () => { SESSION_RULES.signWithinMins = store._settings.signWithinMins ?? SIGN_DEFAULT; residents.forEach((r) => { r.contactDays = store._settings.contactDays; r.signWithinMins = SESSION_RULES.signWithinMins; r.checkMode = checkMode(); r.housing = housing(); }); setHousing(housing()); };
+// What tenants pay for their home and what it covers (public/housing.js): carried on each file, so it is right with no signal.
+const housing = () => cleanHousing(store._settings.housing);
 // How notes are checked before signing (Settings, admin): "facts" (the default) or "words" (word minimums; timeline.js CHECK_MODES).
 const checkMode = () => checkModeOf(store._settings.checkMode);
 setContact();
@@ -336,7 +339,7 @@ const createResident = (b, noneOk = false) => {
   saveProps();
   relink(r);
   r.contactDays = store._settings.contactDays;
-  r.checkMode = checkMode();
+  r.checkMode = checkMode(); r.housing = housing();
   residents.push(r);
   added.push(r);
   disk.addResident(r);
@@ -541,6 +544,7 @@ const context = (r) => {
 PRONOUNS: ${pronounLine(r.pronouns)}
 FORM CODES: ${codesLine(r.formSet)}
 PREFERENCES: ${r.preferences}
+${homeLine()}
 NEEDS ASSESSMENT: ${r.documents.needs}
 RISK ASSESSMENT: ${r.documents.risk}
 SUPPORT PLAN: ${r.documents.plan}
@@ -931,7 +935,7 @@ const routes = {
   // ---------- My Week (tenant.js) ----------
   // The tenant is me.residentId, from their own account. Nothing here is logged: staff must not see that something private was saved.
   "GET /api/my/home": (_, __, ___, me) => { const m = myOf(me); return { first: me.name.split(" ")[0], prefs: m.prefs, goal: m.goal,
-    provider: { charge: { label: "Service charge", includes: ["electricity"] }, onRecord: null }, // onRecord: Pathway keeps no approved service charge yet
+    provider: { charge: housing(), onRecord: null }, // onRecord: Pathway keeps no approved service charge yet
     plan: m.plan, cards: m.cards }; },
   "POST /api/my/prefs": (_, b, __, me) => { const m = myOf(me), next = { prefs: "prefs" in b ? checkPrefs(b.prefs) ?? {} : m.prefs, goal: "goal" in b ? checkPrefs(b.goal) : m.goal }; Object.assign(m, next); writeStore(); return { ok: true, ...next }; },
   "POST /api/my/plan": (_, b, __, me) => {
@@ -1374,7 +1378,7 @@ const routes = {
     const row = staffOp(store._staff, store._staffLog, b, who.name); setWorkers(); save(); return row;
   },
   "GET /api/ai-costs": () => ({ ...costSummary(store._aiCosts), demoAi: MOCK }),
-  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, liveTranscript: store._settings.liveTranscript === true, tenantSignIn: tenantOn(), signWithinMins: SESSION_RULES.signWithinMins, checkMode: checkMode(), twoStep: twoStepPolicy(), twoStepChoices: POLICIES }),
+  "GET /api/settings": () => ({ ...store._settings, caseloadTarget: caseloadTarget(), dpiaSignedOff: !!store._settings.dpiaSignedOff, liveTranscript: store._settings.liveTranscript === true, tenantSignIn: tenantOn(), housing: housing(), signWithinMins: SESSION_RULES.signWithinMins, checkMode: checkMode(), twoStep: twoStepPolicy(), twoStepChoices: POLICIES }),
   "POST /api/settings": (_, b, __, me) => {
     const contactDays = Number(b.contactDays ?? store._settings.contactDays), caseloadTarget = Number(b.caseloadTarget ?? store._settings.caseloadTarget ?? CASELOAD_TARGET);
     if (!Number.isInteger(contactDays) || contactDays < 1 || contactDays > 60) bad("Expected contact: give a whole number of days from 1 to 60.");
@@ -1395,13 +1399,14 @@ const routes = {
     const liveTranscript = b.liveTranscript === undefined ? store._settings.liveTranscript === true : b.liveTranscript === true;
     // tenantSignIn: tenants can sign in to My Week. OFF in a real install unless an admin turns it on. [DPIA] not for real tenants until signed off.
     const tenantSignIn = b.tenantSignIn === undefined ? tenantOn() : b.tenantSignIn === true;
+    const home = b.housing === undefined ? housing() : cleanHousing(b.housing);
     // outOfHours: what a manager does when a lone-working alert is escalated (lonework.js). Written by the admin, never made up.
     const outOfHours = b.outOfHours === undefined ? store._settings.outOfHours ?? "" : String(b.outOfHours).trim().slice(0, 1500);
     // twoStep: who must use two-step sign-in (twostep.js POLICIES). Anyone it newly covers sets it up at their next sign-in.
     if (b.twoStep !== undefined && !POLICIES.some(([k]) => k === b.twoStep)) bad("Two-step sign-in: pick one of the choices.");
     const twoStep = b.twoStep ?? twoStepPolicy();
-    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, officePhone, outOfHours, signWithinMins, checkMode, liveTranscript, tenantSignIn, twoStep };
-    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, officePhone, outOfHours, signWithinMins, checkMode, liveTranscript, tenantSignIn, twoStep, by: me.name, at: new Date().toISOString() });
+    store._settings = { ...store._settings, contactDays, caseloadTarget, dpiaSignedOff, onCall, officePhone, outOfHours, signWithinMins, checkMode, liveTranscript, tenantSignIn, twoStep, housing: home };
+    store._settingsLog.push({ contactDays, caseloadTarget, dpiaSignedOff, onCall, officePhone, outOfHours, signWithinMins, checkMode, liveTranscript, tenantSignIn, twoStep, housing: home, by: me.name, at: new Date().toISOString() });
     setContact(); save(); return store._settings;
   },
   // Settings → Services. Everyone reads it (the Session guide uses it); managers and admins change it; only admins import.

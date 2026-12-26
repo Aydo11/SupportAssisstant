@@ -36,15 +36,15 @@ test("the pot never goes wrong: whatever is tapped, it is the start less what is
 test("a round: pick up a card, place it, end the week, deal with a surprise, and the choice comes back the week after", () => {
   const d = {}; money(d, "open:practice"); const g = d.game.practice;
   assert.equal(money(d, "put:now"), undefined, "nothing picked up, nothing to place");
-  assert.match(money(d, "pick:rent"), /Rent top-up, £40\. Where does it go\?/); assert.match(pay.view(d, ui), /aria-pressed="true" data-gdrag="rent"/);
-  assert.equal(money(d, "put:now"), "Rent top-up: paid. £240 in the pot."); assert.match(money(d, "pick:food", "put:bit"), /a bit each week from now\. £210 in the pot/);
+  assert.match(money(d, "pick:rent"), /Service charge, £40\. Where does it go\?/); assert.match(pay.view(d, ui), /aria-pressed="true" data-gdrag="rent"/);
+  assert.equal(money(d, "put:now"), "Service charge: paid. £240 in the pot."); assert.match(money(d, "pick:food", "put:bit"), /a bit each week from now\. £210 in the pot/);
   assert.equal(pay.tally(g).due, 6000 + 4000 + 1500 + 2400 + 1500); assert.match(money(d, "back:rent"), /back in your hand\. £250/); money(d, "drop:rent|now", "close:");
   assert.match(pay.view(d, ui), /Pretend surprise.*A mate asks to borrow £20/s); assert.equal(money(d, "pick:phone"), undefined, "the surprise comes first");
   assert.match(money(d, "way:0"), /£190 in the pot/); assert.equal(money(d, "next:"), "Week 2. Food £30 comes out. £160 in the pot."); money(d, "close:");
   assert.match(pay.view(d, ui), /Because of last time.*Your mate can pay £10 back now/s);
   // Another choice brings something else. Going back a step asks again and forgets what came after.
   money(d, "prev:", "prev:"); assert.equal(pay.tally(g).round, 0); assert.deepEqual(g.ev, []); money(d, "close:", "way:2", "next:", "close:"); assert.match(pay.view(d, ui), /They ask you over for tea/);
-  money(d, "way:0", "next:"); assert.equal(money(d, "close:"), "Find a place for each card first."); for (const x of ["energy", "phone", "bus"]) money(d, `drop:${x}|now`); assert.equal(money(d, "drop:nice|bit"), undefined, "no weeks left to share it over"); money(d, "drop:nice|out", "close:");
+  money(d, "way:0", "next:"); assert.equal(money(d, "close:"), "Find a place for each card first."); for (const x of ["fine", "phone", "bus"]) money(d, `drop:${x}|now`); assert.equal(money(d, "drop:nice|bit"), undefined, "no weeks left to share it over"); money(d, "drop:nice|out", "close:");
   assert.match(pay.view(d, ui), /The fridge is nearly empty/, "then a new one"); money(d, "way:1", "next:"); assert.match(pay.view(d, ui), /Ash made it to payday/);
   for (const e of [...pay.SURPRISES, ...pay.NEXT_UP]) for (const w of e.ways) assert.ok(!w[3] || pay.NEXT_UP.some((x) => x.id === w[3]), `${e.id}: ${w[3]}`);
 });

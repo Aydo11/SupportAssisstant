@@ -118,7 +118,7 @@ export const TOPICS = [
     ask: ["Which bills come to you, and are any worrying you?", "Do you know how much each bill is and when to pay?"], act: "read one bill together: who it is from, how much, by when, and if a cheaper rate or reduction can be asked for",
     bring: ["The bill or letter", "Benefit letters (they can show you get a reduction)"], expect: ["Many people on benefits can get a council tax reduction. Ask the council.", "Energy suppliers must talk about a payment plan if you can't pay."],
     problems: ["Bills can be estimates: give a meter reading.", "If bills are behind, look at Money and debt too."], proof: ["Reduction or discount letter", "Payment plan letter", "Photo of the meter reading"],
-    know: ["Council tax, gas and electric are priority bills: pay these before others.", "Living alone can mean a smaller council tax bill. Ask about it.", "This links to Money and debt: a budget shows what they can pay."],
+    know: ["Council tax is a priority bill: pay it before others. So are gas and electric, if they pay for those themselves.", "Living alone can mean a smaller council tax bill. Ask about it.", "This links to Money and debt: a budget shows what they can pay."],
     look: ["Your local Citizens Advice", "The council's council tax team", "The energy supplier's support team", "An energy advice charity"] },
   // Education is its own topic: it is as common as work in real sessions (25% vs 21%), the services are different (colleges and
   // adult learning, not job support), and the sheets are different (finding and starting a course, not a CV).

@@ -33,7 +33,7 @@ test("Bills sort scores each bill, gives kind feedback and says it was practice"
   assert.deepEqual(score(BILLS, s.got), { total: 7, sorted: 2, right: 1, again: ["Cash loan offer"] });
   assert.match(f.view(s), /Most people put this in “Get advice”.*loan shark/);
   assert.deepEqual(texts(f, s), ["Practised sorting made-up bills (not their own): 2 of 7 sorted, 1 in the usual pile. Talked through: cash loan offer."]);
-  for (const [id, p] of [["shark", "advice"], ["ctax", "first"], ["energy", "first"], ["phone", "soon"], ["tv", "first"], ["catalogue", "advice"]]) tap(f, s, `pile:${id}`, p);
+  for (const [id, p] of [["shark", "advice"], ["ctax", "first"], ["fine", "first"], ["phone", "soon"], ["tv", "first"], ["catalogue", "advice"]]) tap(f, s, `pile:${id}`, p);
   assert.equal(score(BILLS, s.got).right, 7, "a second fitting pile counts too");
   assert.match(f.view(s), /All sorted: 7 of 7.*priority bills/s);
   assert.deepEqual(texts(f, s), ["Practised sorting made-up bills (not their own): all 7 sorted, 7 in the usual pile."]);
